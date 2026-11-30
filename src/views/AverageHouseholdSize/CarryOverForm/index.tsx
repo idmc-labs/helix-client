@@ -1,28 +1,13 @@
 import React, { useCallback, useContext } from 'react';
-import {
-    Button,
-    NumberInput,
-} from '@togglecorp/toggle-ui';
+import { Button } from '@togglecorp/toggle-ui';
 import {
     gql,
     useMutation,
 } from '@apollo/client';
-import {
-    ObjectSchema,
-    PartialForm,
-    PurgeNull,
-    useForm,
-    createSubmitHandler,
-    removeNull,
-    requiredCondition,
-    integerCondition,
-} from '@togglecorp/toggle-form';
 
 import FormActions from '#components/FormActions';
-import NonFieldError from '#components/NonFieldError';
 import NotificationContext from '#components/NotificationContext';
 import Loading from '#components/Loading';
-import { transformToFormError } from '#utils/errorTransform';
 import {
     CarryOverHouseholdSizeMutation,
     CarryOverHouseholdSizeMutationVariables,
@@ -42,18 +27,6 @@ const CARRY_OVER_HOUSEHOLD_SIZE = gql`
     }
 `;
 
-type FormType = PurgeNull<PartialForm<CarryOverHouseholdSizeMutationVariables>>;
-type FormSchema = ObjectSchema<FormType>;
-type FormSchemaFields = ReturnType<FormSchema['fields']>;
-
-const schema: FormSchema = {
-    fields: (): FormSchemaFields => ({
-        targetYear: [requiredCondition, integerCondition],
-    }),
-};
-
-const defaultFormValues: PartialForm<FormType> = {};
-
 interface CarryOverFormProps {
     onFormCancel: () => void;
     onFormSave: () => void;
@@ -70,14 +43,9 @@ function CarryOverForm(props: CarryOverFormProps) {
         notifyGQLError,
     } = useContext(NotificationContext);
 
-    const {
-        pristine,
-        value,
-        error,
-        onValueChange,
-        validate,
-        onErrorSet,
-    } = useForm(defaultFormValues, schema);
+    // NOTE: carry over is always from current year to next year
+    const sourceYear = new Date().getFullYear();
+    const targetYear = sourceYear + 1;
 
     const [
         carryOverHouseholdSize,
@@ -93,7 +61,6 @@ function CarryOverForm(props: CarryOverFormProps) {
                 const { errors, ok, result } = carryOverResponse;
                 if (errors) {
                     notifyGQLError(errors);
-                    onErrorSet(transformToFormError(removeNull(errors)));
                 }
                 if (ok) {
                     notify({
@@ -108,40 +75,25 @@ function CarryOverForm(props: CarryOverFormProps) {
                     children: errors.message,
                     variant: 'error',
                 });
-                onErrorSet({
-                    $internal: errors.message,
-                });
             },
         },
     );
 
-    const handleSubmit = useCallback(
-        (finalValue: FormType) => {
+    const handleConfirm = useCallback(
+        () => {
             carryOverHouseholdSize({
-                variables: finalValue as CarryOverHouseholdSizeMutationVariables,
+                variables: { targetYear },
             });
         },
-        [carryOverHouseholdSize],
+        [carryOverHouseholdSize, targetYear],
     );
 
     return (
-        <form
-            className={styles.form}
-            onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
-        >
+        <div className={styles.form}>
             {loading && <Loading absolute />}
-            <NonFieldError>
-                {error?.$internal}
-            </NonFieldError>
-            <NumberInput
-                label="Target Year *"
-                name="targetYear"
-                value={value.targetYear}
-                onChange={onValueChange}
-                error={error?.fields?.targetYear}
-                disabled={loading}
-                autoFocus
-            />
+            <p>
+                {`Are you sure you want to carry over AHHS values from ${sourceYear} to ${targetYear}? This can only be done once.`}
+            </p>
             <FormActions>
                 <Button
                     name={undefined}
@@ -151,15 +103,15 @@ function CarryOverForm(props: CarryOverFormProps) {
                     Cancel
                 </Button>
                 <Button
-                    type="submit"
                     name={undefined}
-                    disabled={loading || pristine}
+                    onClick={handleConfirm}
+                    disabled={loading}
                     variant="primary"
                 >
-                    Submit
+                    Confirm
                 </Button>
             </FormActions>
-        </form>
+        </div>
     );
 }
 
