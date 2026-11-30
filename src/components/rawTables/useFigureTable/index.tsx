@@ -179,7 +179,7 @@ interface Props {
     className?: string;
     filters?: ExtractionEntryListFiltersQueryVariables;
     hiddenColumns?: ('event' | 'crisis' | 'entry' | 'country' | 'createdBy' | 'select' | 'action')[];
-    extraColumns?: ('householdSize')[];
+    showHouseholdSizeColumn?: boolean;
     openLinksInNewTab?: boolean;
     page: number;
     pageSize: number;
@@ -193,7 +193,7 @@ function useFigureTable(props: Props) {
         className,
         filters,
         hiddenColumns = [],
-        extraColumns,
+        showHouseholdSizeColumn,
         openLinksInNewTab,
         page,
         pageSize,
@@ -522,7 +522,7 @@ function useFigureTable(props: Props) {
                     (item) => item.totalFigures,
                     { sortable: true },
                 ),
-                extraColumns?.includes('householdSize')
+                showHouseholdSizeColumn
                     ? createNumberColumn<FigureFields, string>(
                         'household_size',
                         'Household Size',
@@ -616,7 +616,7 @@ function useFigureTable(props: Props) {
         [
             handleFigureDelete,
             hiddenColumns,
-            extraColumns,
+            showHouseholdSizeColumn,
             linkTarget,
             entryPermissions?.delete,
             handleHeaderCheckboxClick,
@@ -631,9 +631,6 @@ function useFigureTable(props: Props) {
     );
 
     return {
-        totalCount: totalFiguresCount,
-        loading: loadingFigures,
-        errored: !!figuresError,
         exportButton: !disableOtherActions ? (
             <ConfirmButton
                 confirmationHeader="Confirm Export"

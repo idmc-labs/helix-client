@@ -11,6 +11,7 @@ import {
 import {
     gql,
     useMutation,
+    useQuery,
 } from '@apollo/client';
 import {
     ObjectSchema,
@@ -22,18 +23,22 @@ import {
     requiredCondition,
     requiredStringCondition,
 } from '@togglecorp/toggle-form';
+import { isDefined } from '@togglecorp/fujs';
 
 import FormActions from '#components/FormActions';
 import NonFieldError from '#components/NonFieldError';
+import NonFieldWarning from '#components/NonFieldWarning';
 import NotificationContext from '#components/NotificationContext';
 import Loading from '#components/Loading';
-import useFigureTable from '#components/rawTables/useFigureTable';
+import Row from '#components/Row';
+import useFigureTable, { FIGURE_LIST } from '#components/rawTables/useFigureTable';
 import useFilterState from '#hooks/useFilterState';
 import { transformToFormError } from '#utils/errorTransform';
 import { urlConditionWithProtocolCheck } from '#utils/common';
 import {
     CreateHouseholdSizeMutation,
     CreateHouseholdSizeMutationVariables,
+    ExtractionFigureListQuery,
     ExtractionFigureListQueryVariables,
     HouseholdSizeListQuery,
 } from '#generated/types';
@@ -76,23 +81,30 @@ const schema: FormSchema = {
     }),
 };
 
-const hiddenColumns: ('country' | 'select' | 'action')[] = ['country', 'select', 'action'];
-const extraColumns: ('householdSize')[] = ['householdSize'];
+const hiddenColumns = ['country' as const, 'select' as const, 'action' as const];
 
 interface AffectedFiguresModalProps {
     householdSizeId: string;
+    affectedFiguresCount: number;
+    countryName: string;
+    year: number;
+    currentSize: number;
+    newSize: number | undefined;
     disabled: boolean;
     onClose: () => void;
-    onAbandon: () => void;
     onContinue: () => void;
 }
 
 function AffectedFiguresModal(props: AffectedFiguresModalProps) {
     const {
         householdSizeId,
+        affectedFiguresCount,
+        countryName,
+        year,
+        currentSize,
+        newSize,
         disabled,
         onClose,
-        onAbandon,
         onContinue,
     } = props;
 
@@ -124,15 +136,12 @@ function AffectedFiguresModal(props: AffectedFiguresModalProps) {
     );
 
     const {
-        totalCount,
-        loading,
-        errored,
         table,
         pager,
     } = useFigureTable({
         filters: variables,
         hiddenColumns,
-        extraColumns,
+        showHouseholdSizeColumn: true,
         page: rawPage,
         pageSize: rawPageSize,
         onPageChange: setPage,
@@ -142,40 +151,44 @@ function AffectedFiguresModal(props: AffectedFiguresModalProps) {
 
     return (
         <Modal
-            heading={loading ? 'Affected figures' : `${totalCount} figures affected`}
+            heading="Review impact"
             onClose={onClose}
-            size="large"
+            size="cover"
             freeHeight
             footer={(
-                <>
+                <FormActions>
                     <Button
                         name={undefined}
-                        onClick={onAbandon}
+                        onClick={onClose}
                         disabled={disabled}
                     >
-                        Abandon
+                        Back
                     </Button>
                     <Button
                         name={undefined}
                         variant="primary"
                         onClick={onContinue}
-                        disabled={disabled || loading || errored}
+                        disabled={disabled}
                     >
-                        Continue
+                        Save AHHS
                     </Button>
-                </>
+                </FormActions>
             )}
         >
             <div className={styles.form}>
                 {disabled && <Loading absolute />}
                 <p>
-                    Recommended household figures for this country and year.
-                    Each figure keeps its own household size.
-                    Sort on it to see which use the value being changed.
+                    {`${affectedFiguresCount} figures use the ${countryName} ${year} household size. Saving changes it from ${currentSize} to ${newSize}.`}
                 </p>
-                <SortContext.Provider value={sortState}>
-                    {table}
-                </SortContext.Provider>
+                <p>
+                    {`Each figure keeps its own household size, so saving won't change these figures. Sort by Household Size to see which use ${currentSize}.`}
+                </p>
+                {/* NOTE: table must stay rendered, it triggers the figure query on mount */}
+                <div className={styles.tableContainer}>
+                    <SortContext.Provider value={sortState}>
+                        {table}
+                    </SortContext.Provider>
+                </div>
                 {pager}
             </div>
         </Modal>
@@ -217,10 +230,24 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
         onValueChange,
         validate,
         onErrorSet,
-        onPristineSet,
     } = useForm(initialFormValues, schema);
 
     const [pendingValues, setPendingValues] = useState<PartialForm<FormType>>();
+
+    // NOTE: only used for the affected count
+    const {
+        data: affectedFiguresData,
+        loading: affectedFiguresLoading,
+    } = useQuery<ExtractionFigureListQuery, ExtractionFigureListQueryVariables>(
+        FIGURE_LIST,
+        {
+            variables: {
+                pageSize: 1,
+                filters: { householdSizeId: householdSize.id },
+            },
+        },
+    );
+    const affectedFiguresCount = affectedFiguresData?.figureList?.totalCount;
 
     const [
         createHouseholdSize,
@@ -246,7 +273,6 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
                         children: 'AHHS value updated successfully!',
                         variant: 'success',
                     });
-                    onPristineSet(true);
                     onFormSave();
                 }
             },
@@ -263,11 +289,25 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
         },
     );
 
+    const noAffectedFigures = affectedFiguresCount === 0;
+
+    const save = useCallback(
+        (data: PartialForm<FormType>) => createHouseholdSize({
+            variables: { data } as CreateHouseholdSizeMutationVariables,
+        }),
+        [createHouseholdSize],
+    );
+
     const handleSubmit = useCallback(
         (finalValues: PartialForm<FormType>) => {
+            if (noAffectedFigures) {
+                // NOTE: nothing to review, save directly
+                save(finalValues);
+                return;
+            }
             setPendingValues(finalValues);
         },
-        [],
+        [noAffectedFigures, save],
     );
 
     const handleBack = useCallback(
@@ -281,113 +321,138 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
 
     const handleContinue = useCallback(
         () => {
-            createHouseholdSize({
-                variables: {
-                    data: pendingValues,
-                } as CreateHouseholdSizeMutationVariables,
-            });
+            if (pendingValues) {
+                save(pendingValues);
+            }
         },
-        [createHouseholdSize, pendingValues],
+        [save, pendingValues],
     );
 
-    const disabled = createLoading;
+    // NOTE: only one modal is shown at a time; form state lives in this
+    // component, so it is kept while the review step is open
+    if (pendingValues) {
+        return (
+            <AffectedFiguresModal
+                householdSizeId={householdSize.id}
+                affectedFiguresCount={affectedFiguresCount ?? 0}
+                countryName={householdSize.country.name}
+                year={householdSize.year}
+                currentSize={householdSize.size}
+                newSize={pendingValues.size}
+                disabled={createLoading}
+                onClose={handleBack}
+                onContinue={handleContinue}
+            />
+        );
+    }
 
     return (
-        <form
-            className={styles.form}
-            onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
+        <Modal
+            onClose={onFormCancel}
+            heading="Edit AHHS"
+            size="medium"
+            freeHeight
         >
-            {pendingValues && (
-                <AffectedFiguresModal
-                    householdSizeId={householdSize.id}
-                    disabled={disabled}
-                    onClose={handleBack}
-                    onAbandon={onFormCancel}
-                    onContinue={handleContinue}
+            <form
+                className={styles.form}
+                onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
+            >
+                <NonFieldError>
+                    {error?.$internal}
+                </NonFieldError>
+                <Row>
+                    <TextInput
+                        label="Country"
+                        name="countryName"
+                        value={householdSize.country.name}
+                        readOnly
+                    />
+                    <TextInput
+                        label="Year"
+                        name="yearDisplay"
+                        value={String(householdSize.year)}
+                        readOnly
+                    />
+                </Row>
+                <Row>
+                    <NumberInput
+                        label="AHHS *"
+                        name="size"
+                        value={value.size}
+                        onChange={onValueChange}
+                        error={error?.fields?.size}
+                        disabled={createLoading}
+                        autoFocus
+                    />
+                    <DateInput
+                        label="Reference Date"
+                        name="referenceDate"
+                        value={value.referenceDate}
+                        onChange={onValueChange}
+                        error={error?.fields?.referenceDate}
+                        disabled={createLoading}
+                    />
+                </Row>
+                <Row>
+                    <TextInput
+                        label="Data Source Category *"
+                        name="dataSourceCategory"
+                        value={value.dataSourceCategory}
+                        onChange={onValueChange}
+                        error={error?.fields?.dataSourceCategory}
+                        disabled={createLoading}
+                    />
+                    <TextInput
+                        label="Source *"
+                        name="source"
+                        value={value.source}
+                        onChange={onValueChange}
+                        error={error?.fields?.source}
+                        disabled={createLoading}
+                    />
+                </Row>
+                <TextInput
+                    label="Source Link"
+                    name="sourceLink"
+                    value={value.sourceLink}
+                    onChange={onValueChange}
+                    error={error?.fields?.sourceLink}
+                    disabled={createLoading}
                 />
-            )}
-            <NonFieldError>
-                {error?.$internal}
-            </NonFieldError>
-            <TextInput
-                label="Country"
-                name="countryName"
-                value={householdSize.country.name}
-                readOnly
-            />
-            <TextInput
-                label="Year"
-                name="yearDisplay"
-                value={String(householdSize.year)}
-                readOnly
-            />
-            <NumberInput
-                label="AHHS *"
-                name="size"
-                value={value.size}
-                onChange={onValueChange}
-                error={error?.fields?.size}
-                disabled={disabled}
-                autoFocus
-            />
-            <DateInput
-                label="Reference Date"
-                name="referenceDate"
-                value={value.referenceDate}
-                onChange={onValueChange}
-                error={error?.fields?.referenceDate}
-                disabled={disabled}
-            />
-            <TextInput
-                label="Data Source Category *"
-                name="dataSourceCategory"
-                value={value.dataSourceCategory}
-                onChange={onValueChange}
-                error={error?.fields?.dataSourceCategory}
-                disabled={disabled}
-            />
-            <TextInput
-                label="Source *"
-                name="source"
-                value={value.source}
-                onChange={onValueChange}
-                error={error?.fields?.source}
-                disabled={disabled}
-            />
-            <TextInput
-                label="Source Link"
-                name="sourceLink"
-                value={value.sourceLink}
-                onChange={onValueChange}
-                error={error?.fields?.sourceLink}
-                disabled={disabled}
-            />
-            <TextArea
-                label="Reason for Correction"
-                name="notes"
-                value={value.notes}
-                onChange={onValueChange}
-                error={error?.fields?.notes}
-                disabled={disabled}
-            />
-            <FormActions>
-                <Button
-                    name={undefined}
-                    onClick={onFormCancel}
-                    disabled={disabled}
-                >
-                    Cancel
-                </Button>
-                <Button
-                    type="submit"
-                    name={undefined}
-                    variant="primary"
-                    disabled={disabled || pristine}
-                >
-                    Submit
-                </Button>
-            </FormActions>
-        </form>
+                <TextArea
+                    label="Reason for Correction"
+                    name="notes"
+                    value={value.notes}
+                    onChange={onValueChange}
+                    error={error?.fields?.notes}
+                    disabled={createLoading}
+                />
+                {isDefined(affectedFiguresCount) && (
+                    <NonFieldWarning>
+                        {noAffectedFigures
+                            ? 'No figures affected.'
+                            : `${affectedFiguresCount} figures use ${householdSize.country.name} ${householdSize.year}. You'll review the impact before saving.`}
+                    </NonFieldWarning>
+                )}
+                <FormActions>
+                    <Button
+                        name={undefined}
+                        onClick={onFormCancel}
+                        disabled={createLoading}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="submit"
+                        name={undefined}
+                        variant="primary"
+                        disabled={createLoading || pristine || affectedFiguresLoading}
+                    >
+                        {noAffectedFigures ? 'Save AHHS' : 'Review impact'}
+                    </Button>
+                </FormActions>
+            </form>
+        </Modal>
     );
 }
 

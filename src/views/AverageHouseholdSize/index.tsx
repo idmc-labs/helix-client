@@ -7,9 +7,7 @@ import {
     useMutation,
 } from '@apollo/client';
 import {
-    Button,
     ConfirmButton,
-    Modal,
     Pager,
     SortContext,
     Table,
@@ -33,6 +31,8 @@ import useModalState from '#hooks/useModalState';
 import { PurgeNull } from '#types';
 import { hasNoData } from '#utils/common';
 import {
+    CarryOverHouseholdSizeMutation,
+    CarryOverHouseholdSizeMutationVariables,
     ExportHouseholdSizeMutation,
     ExportHouseholdSizeMutationVariables,
     HouseholdSizeListQuery,
@@ -40,8 +40,19 @@ import {
 } from '#generated/types';
 import HouseholdSizeRecordsFilter from './HouseholdSizeRecordsFilter';
 import HouseholdSizeForm from './HouseholdSizeForm';
-import CarryOverForm from './CarryOverForm';
 import styles from './styles.module.css';
+
+const CARRY_OVER_HOUSEHOLD_SIZE = gql`
+    mutation CarryOverHouseholdSize($targetYear: Int!) {
+        carryOverHouseholdSize(targetYear: $targetYear) {
+            errors
+            ok
+            result {
+                id
+            }
+        }
+    }
+`;
 
 const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
 
@@ -221,7 +232,7 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                 'Notes',
                 (item) => item.notes,
                 undefined,
-                'large',
+                'medium-large',
             ),
             createActionColumn<HouseholdSizeFields, string>(
                 'action',
@@ -232,7 +243,7 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                     onDelete: undefined,
                 }),
                 undefined,
-                1,
+                'small',
             ),
         ]),
         [householdSizePermissions, showEditModal],
@@ -268,18 +279,49 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
         },
     );
 
-    const [
-        shouldShowCarryOverModal, ,
-        showCarryOverModal,
-        hideCarryOverModal,
-    ] = useModalState();
+    // NOTE: carry over is always from current year to next year
+    const sourceYear = new Date().getFullYear();
+    const targetYear = sourceYear + 1;
 
-    const handleCarryOverSave = useCallback(
-        () => {
-            refetchHouseholdSizeList();
-            hideCarryOverModal();
+    const [
+        carryOverHouseholdSize,
+        { loading: carryOverPending },
+    ] = useMutation<CarryOverHouseholdSizeMutation, CarryOverHouseholdSizeMutationVariables>(
+        CARRY_OVER_HOUSEHOLD_SIZE,
+        {
+            onCompleted: (response) => {
+                const { carryOverHouseholdSize: carryOverResponse } = response;
+                if (!carryOverResponse) {
+                    return;
+                }
+                const { errors, ok, result } = carryOverResponse;
+                if (errors) {
+                    notifyGQLError(errors);
+                }
+                if (ok) {
+                    notify({
+                        children: `${result?.length ?? 0} AHHS values carried over successfully!`,
+                        variant: 'success',
+                    });
+                    refetchHouseholdSizeList();
+                }
+            },
+            onError: (errors) => {
+                notify({
+                    children: errors.message,
+                    variant: 'error',
+                });
+            },
         },
-        [refetchHouseholdSizeList, hideCarryOverModal],
+    );
+
+    const handleCarryOver = useCallback(
+        () => {
+            carryOverHouseholdSize({
+                variables: { targetYear },
+            });
+        },
+        [carryOverHouseholdSize, targetYear],
     );
 
     const handleEditSave = useCallback(
@@ -310,13 +352,16 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                 <PageHeader
                     title="AHHS"
                     actions={householdSizePermissions?.add && (
-                        <Button
+                        <ConfirmButton
+                            confirmationHeader="Carry Over AHHS"
+                            confirmationMessage={`Are you sure you want to carry over AHHS values from ${sourceYear} to ${targetYear}? This can only be done once.`}
                             name={undefined}
-                            onClick={showCarryOverModal}
+                            onConfirm={handleCarryOver}
+                            disabled={carryOverPending}
                             variant="primary"
                         >
                             Carry Over
-                        </Button>
+                        </ConfirmButton>
                     )}
                 />
                 <Container
@@ -376,32 +421,12 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                     )}
                 </Container>
             </div>
-            {shouldShowCarryOverModal && (
-                <Modal
-                    onClose={hideCarryOverModal}
-                    heading="Carry Over AHHS"
-                    size="small"
-                    freeHeight
-                >
-                    <CarryOverForm
-                        onFormCancel={hideCarryOverModal}
-                        onFormSave={handleCarryOverSave}
-                    />
-                </Modal>
-            )}
             {shouldShowEditModal && editableHouseholdSize && (
-                <Modal
-                    onClose={hideEditModal}
-                    heading="Edit AHHS"
-                    size="small"
-                    freeHeight
-                >
-                    <HouseholdSizeForm
-                        householdSize={editableHouseholdSize}
-                        onFormCancel={hideEditModal}
-                        onFormSave={handleEditSave}
-                    />
-                </Modal>
+                <HouseholdSizeForm
+                    householdSize={editableHouseholdSize}
+                    onFormCancel={hideEditModal}
+                    onFormSave={handleEditSave}
+                />
             )}
         </div>
     );
