@@ -34,6 +34,9 @@ interface CrisesEventsEntriesFiguresTableProps {
     userId: string;
 }
 
+const figureHiddenColumns = ['createdBy' as const];
+const figureTableHiddenColumns = [...figureHiddenColumns, 'householdSize' as const];
+
 function CrisesEventsEntriesFiguresTable(props: CrisesEventsEntriesFiguresTableProps) {
     const {
         className,
@@ -224,7 +227,6 @@ function CrisesEventsEntriesFiguresTable(props: CrisesEventsEntriesFiguresTableP
 
     const crisesHiddenColumns = ['createdBy' as const];
     const eventsHiddenColumns = ['createdBy' as const];
-    const figureHiddenColumns = ['createdBy' as const];
 
     const {
         table: crisesTable,
@@ -281,7 +283,7 @@ function CrisesEventsEntriesFiguresTable(props: CrisesEventsEntriesFiguresTableP
         pageSize: rawFiguresPageSize,
         onPageChange: setFiguresPage,
         onPageSizeChange: setFiguresPageSize,
-        hiddenColumns: figureHiddenColumns,
+        hiddenColumns: figureTableHiddenColumns,
     });
 
     return (

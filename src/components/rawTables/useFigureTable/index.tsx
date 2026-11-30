@@ -178,8 +178,7 @@ const keySelector = (item: FigureFields) => item.id;
 interface Props {
     className?: string;
     filters?: ExtractionEntryListFiltersQueryVariables;
-    hiddenColumns?: ('event' | 'crisis' | 'entry' | 'country' | 'createdBy' | 'select' | 'action')[];
-    extraColumns?: ('householdSize')[];
+    hiddenColumns?: ('event' | 'crisis' | 'entry' | 'householdSize' | 'country' | 'createdBy' | 'select' | 'action')[];
     openLinksInNewTab?: boolean;
     page: number;
     pageSize: number;
@@ -193,7 +192,6 @@ function useFigureTable(props: Props) {
         className,
         filters,
         hiddenColumns = [],
-        extraColumns,
         openLinksInNewTab,
         page,
         pageSize,
@@ -463,6 +461,14 @@ function useFigureTable(props: Props) {
                         route.entryView,
                         { sortable: true },
                     ),
+                hiddenColumns.includes('householdSize')
+                    ? undefined
+                    : createNumberColumn<FigureFields, string>(
+                        'household_size',
+                        'Household Size',
+                        (item) => item.householdSize,
+                        { sortable: true },
+                    ),
                 createTextColumn<FigureFields, string>(
                     'geolocations',
                     'Location',
@@ -522,14 +528,6 @@ function useFigureTable(props: Props) {
                     (item) => item.totalFigures,
                     { sortable: true },
                 ),
-                extraColumns?.includes('householdSize')
-                    ? createNumberColumn<FigureFields, string>(
-                        'household_size',
-                        'Household Size',
-                        (item) => item.householdSize,
-                        { sortable: true },
-                    )
-                    : undefined,
                 createDateColumn<FigureFields, string>(
                     'flow_start_date',
                     'Start Date',
@@ -616,7 +614,6 @@ function useFigureTable(props: Props) {
         [
             handleFigureDelete,
             hiddenColumns,
-            extraColumns,
             linkTarget,
             entryPermissions?.delete,
             handleHeaderCheckboxClick,
@@ -631,9 +628,6 @@ function useFigureTable(props: Props) {
     );
 
     return {
-        totalCount: totalFiguresCount,
-        loading: loadingFigures,
-        errored: !!figuresError,
         exportButton: !disableOtherActions ? (
             <ConfirmButton
                 confirmationHeader="Confirm Export"

@@ -36,6 +36,8 @@ interface CountriesEventsEntriesFiguresTableProps {
     figuresFilterState: FilterState,
 }
 
+const figureHiddenColumns = ['crisis' as const, 'householdSize' as const];
+
 function CountriesEventsEntriesFiguresTable(props: CountriesEventsEntriesFiguresTableProps) {
     const {
         className,
@@ -260,7 +262,6 @@ function CountriesEventsEntriesFiguresTable(props: CountriesEventsEntriesFigures
     );
 
     const eventsHiddenColumns = ['crisis' as const];
-    const figureHiddenColumns = ['crisis' as const];
 
     const {
         table: countriesTable,
