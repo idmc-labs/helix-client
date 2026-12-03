@@ -2,6 +2,7 @@ import React, { useContext, useCallback, useMemo } from 'react';
 import { _cs, isDefined, isNotDefined, ReturnType } from '@togglecorp/fujs';
 import {
     TextInput,
+    NumberInput,
     SelectInput,
     Button,
     Modal,
@@ -18,6 +19,7 @@ import {
     idCondition,
     nullCondition,
     arrayCondition,
+    urlCondition,
     PurgeNull,
     useFormArray,
     ArraySchema,
@@ -174,6 +176,13 @@ const EVENT = gql`
             endDate
             endDateAccuracy
             eventNarrative
+            hazardIntensityValue
+            hazardIntensityUnit
+            hazardSourceName
+            hazardSourceEventId
+            hazardFootprintUrl
+            hazardFootprintId
+            hazardFootprintGeometryType
             eventType
             id
             name
@@ -233,6 +242,13 @@ const CREATE_EVENT = gql`
                 endDate
                 endDateAccuracy
                 eventNarrative
+                hazardIntensityValue
+                hazardIntensityUnit
+                hazardSourceName
+                hazardSourceEventId
+                hazardFootprintUrl
+                hazardFootprintId
+                hazardFootprintGeometryType
                 eventType
                 id
                 name
@@ -294,6 +310,13 @@ const UPDATE_EVENT = gql`
                 endDate
                 endDateAccuracy
                 eventNarrative
+                hazardIntensityValue
+                hazardIntensityUnit
+                hazardSourceName
+                hazardSourceEventId
+                hazardFootprintUrl
+                hazardFootprintId
+                hazardFootprintGeometryType
                 eventType
                 id
                 name
@@ -406,6 +429,15 @@ const schema: FormSchema = {
             osvSubType: [nullCondition],
             actor: [nullCondition],
             otherSubType: [nullCondition],
+
+            hazardIntensityValue: [],
+            hazardIntensityUnit: [],
+            hazardSourceName: [],
+            hazardSourceEventId: [],
+            hazardFootprintUrl: [urlCondition],
+            hazardFootprintId: [],
+            hazardFootprintGeometryType: [],
+
             eventCodes: {
                 keySelector: (c) => c.uuid,
                 member: (): EventCodesSchemaMember => ({
@@ -987,6 +1019,81 @@ function EventForm(props: EventFormProps) {
                     grouped
                 />
             )}
+            <Section
+                subSection
+                bordered
+                heading="Hazard Intensity"
+            >
+                <Row>
+                    <NumberInput
+                        label="Intensity Value"
+                        name="hazardIntensityValue"
+                        value={value.hazardIntensityValue}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardIntensityValue}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                    <TextInput
+                        label="Intensity Unit"
+                        name="hazardIntensityUnit"
+                        value={value.hazardIntensityUnit}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardIntensityUnit}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                </Row>
+                <Row>
+                    <TextInput
+                        label="Source Name"
+                        name="hazardSourceName"
+                        value={value.hazardSourceName}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardSourceName}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                    <TextInput
+                        label="Source Event ID"
+                        name="hazardSourceEventId"
+                        value={value.hazardSourceEventId}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardSourceEventId}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                </Row>
+                <TextInput
+                    label="Footprint URL"
+                    name="hazardFootprintUrl"
+                    value={value.hazardFootprintUrl}
+                    onChange={onValueChange}
+                    error={error?.fields?.hazardFootprintUrl}
+                    disabled={disabled}
+                    readOnly={readOnly}
+                />
+                <Row>
+                    <TextInput
+                        label="Footprint ID"
+                        name="hazardFootprintId"
+                        value={value.hazardFootprintId}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardFootprintId}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                    <TextInput
+                        label="Footprint Geometry Type"
+                        name="hazardFootprintGeometryType"
+                        value={value.hazardFootprintGeometryType}
+                        onChange={onValueChange}
+                        error={error?.fields?.hazardFootprintGeometryType}
+                        disabled={disabled}
+                        readOnly={readOnly}
+                    />
+                </Row>
+            </Section>
             {value.eventType === other && (
                 <SelectInput
                     label="Main trigger *"
