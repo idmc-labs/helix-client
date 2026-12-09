@@ -1,5 +1,16 @@
-import React, { useContext, useEffect, useCallback } from 'react';
-import { ConfirmButton } from '@togglecorp/toggle-ui';
+import React, {
+    useContext,
+    useEffect,
+    useCallback,
+    useState,
+} from 'react';
+import {
+    ConfirmButton,
+    Tabs,
+    TabList,
+    Tab,
+    TabPanel,
+} from '@togglecorp/toggle-ui';
 import { getOperationName } from 'apollo-link';
 import { _cs, isDefined } from '@togglecorp/fujs';
 import {
@@ -10,6 +21,8 @@ import {
 
 import ReportsTable from '#components/tables/ReportsTable';
 import PageHeader from '#components/PageHeader';
+import Message from '#components/Message';
+import Container from '#components/Container';
 import NotificationContext from '#components/NotificationContext';
 import DomainContext from '#components/DomainContext';
 import {
@@ -65,6 +78,8 @@ const UPDATE_DATA = gql`
     }
 `;
 
+type GiddTab = 'release' | 'reports' | 'status-log';
+
 interface GiddProps {
     className?: string;
 }
@@ -79,6 +94,8 @@ function Gidd(props: GiddProps) {
 
     const { user } = useContext(DomainContext);
     const giddPermission = user?.permissions?.gidd;
+
+    const [activeTab, setActiveTab] = useState<GiddTab | undefined>('reports');
 
     const [
         start,
@@ -155,41 +172,95 @@ function Gidd(props: GiddProps) {
     );
 
     return (
-        <div className={_cs(styles.gidd, className)}>
-            <div className={styles.mainContent}>
-                <PageHeader
-                    title="GIDD"
-                    actions={giddPermission?.update_gidd_data && (
-                        <ConfirmButton
-                            name=""
-                            disabled={createLoading || !allCompleted}
-                            onConfirm={handleTrigger}
-                            variant="primary"
-                        >
-                            {!allCompleted ? 'Updating GIDD' : 'Update GIDD'}
-                        </ConfirmButton>
-                    )}
-                />
-                <ReportsTable
-                    title="GIDD Reports"
-                    className={styles.largeContainer}
-                    isGiddReport
-                />
-                <ReportsTable
-                    title="Reports with Public Figure Analysis"
-                    className={styles.largeContainer}
-                    isPfaVisibleInGidd
-                />
-            </div>
-            <div className={styles.sideContent}>
-                <div className={styles.stickyContainer}>
-                    <GiddSettings />
-                    <StatusLogs
-                        className={styles.largeContainer}
+        <Tabs
+            value={activeTab}
+            onChange={setActiveTab}
+        >
+            <div className={_cs(styles.gidd, className)}>
+                <div className={styles.navContent}>
+                    <Container
+                        heading="Sections"
+                        className={styles.sectionsContainer}
+                        contentClassName={styles.sectionsContent}
+                    >
+                        <TabList className={styles.tabList}>
+                            <Tab
+                                name="release"
+                                className={_cs(styles.tab, activeTab === 'release' && styles.active)}
+                            >
+                                Releases
+                            </Tab>
+                            <Tab
+                                name="reports"
+                                className={_cs(styles.tab, activeTab === 'reports' && styles.active)}
+                            >
+                                Reports
+                            </Tab>
+                            <Tab
+                                name="status-log"
+                                className={_cs(styles.tab, activeTab === 'status-log' && styles.active)}
+                            >
+                                Status Logs
+                            </Tab>
+                        </TabList>
+                    </Container>
+                </div>
+                <div className={styles.mainContent}>
+                    <PageHeader
+                        title="GIDD"
+                        actions={giddPermission?.update_gidd_data && (
+                            <ConfirmButton
+                                name=""
+                                disabled={createLoading || !allCompleted}
+                                onConfirm={handleTrigger}
+                                variant="primary"
+                            >
+                                {!allCompleted ? 'Updating GIDD' : 'Update GIDD'}
+                            </ConfirmButton>
+                        )}
                     />
+                    <TabPanel
+                        name="release"
+                        className={styles.tabPanel}
+                    >
+                        <Container
+                            heading="Releases"
+                            className={styles.largeContainer}
+                        >
+                            <Message message="Page under development." />
+                        </Container>
+                    </TabPanel>
+                    <TabPanel
+                        name="reports"
+                        className={styles.tabPanel}
+                    >
+                        <ReportsTable
+                            title="GIDD Reports"
+                            className={styles.largeContainer}
+                            isGiddReport
+                        />
+                        <ReportsTable
+                            title="Reports with Public Figure Analysis"
+                            className={styles.largeContainer}
+                            isPfaVisibleInGidd
+                        />
+                    </TabPanel>
+                    <TabPanel
+                        name="status-log"
+                        className={styles.tabPanel}
+                    >
+                        <StatusLogs
+                            className={styles.largeContainer}
+                        />
+                    </TabPanel>
+                </div>
+                <div className={styles.sideContent}>
+                    <div className={styles.stickyContainer}>
+                        <GiddSettings />
+                    </div>
                 </div>
             </div>
-        </div>
+        </Tabs>
     );
 }
 

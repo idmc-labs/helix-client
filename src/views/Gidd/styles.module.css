@@ -15,6 +15,46 @@
         gap: var(--spacing-large);
     }
 
+    .nav-content {
+        flex-shrink: 0;
+        width: 180px;
+
+        .sections-container {
+            position: sticky;
+            top: var(--spacing-large);
+        }
+
+        .sections-content {
+            padding: var(--spacing-small) 0;
+        }
+
+        .tab-list {
+            display: flex;
+            flex-direction: column;
+
+            .tab {
+                justify-content: flex-start;
+                border-bottom: 0;
+                padding: var(--spacing-medium) var(--spacing-large);
+                width: 100%;
+                text-align: left;
+                font-weight: var(--font-weight-bold);
+
+                --color-text: var(--tui-color-text);
+
+                &.active {
+                    --color-background: var(--tui-color-background);
+                }
+            }
+        }
+    }
+
+    .tab-panel {
+        display: flex;
+        flex-direction: column;
+        gap: var(--spacing-large);
+    }
+
     .main-content {
         display: flex;
         flex-direction: column;
