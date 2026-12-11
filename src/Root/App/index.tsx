@@ -1,4 +1,6 @@
 import React from 'react';
+import { matchPath } from 'react-router-dom';
+import { suppressTracing } from '@sentry/react';
 import {
     ApolloClient,
     ApolloProvider,
@@ -17,6 +19,8 @@ import '@togglecorp/toggle-ui/build/index.css';
 import 'react-mde/lib/styles/css/react-mde-all.css';
 import '../../../node_modules/mapbox-gl/dist/mapbox-gl.css';
 import './styles.css';
+
+import routeSettings from '#config/routes';
 
 import Multiplexer from './Multiplexer';
 
@@ -37,6 +41,28 @@ const errorLink = onError((all) => {
 });
 
 const GRAPHQL_ENDPOINT = import.meta.env.REACT_APP_GRAPHQL_ENDPOINT;
+
+function isSourcePreviewPoll(init?: RequestInit) {
+    if (typeof init?.body !== 'string') {
+        return false;
+    }
+    try {
+        return JSON.parse(init.body).operationName === 'SourcePreviewPoll';
+    } catch {
+        return false;
+    }
+}
+
+const fetchWithoutPollTracing: typeof fetch = (input, init) => {
+    const isPollOnEditPage = !!matchPath(
+        window.location.pathname,
+        { path: routeSettings.entryEdit.path, exact: true },
+    ) && isSourcePreviewPoll(init);
+
+    return isPollOnEditPage
+        ? suppressTracing(() => window.fetch(input, init))
+        : window.fetch(input, init);
+};
 
 const client = new ApolloClient({
     link: ApolloLink.from([
@@ -62,6 +88,7 @@ const client = new ApolloClient({
                 new HttpLink({
                     uri: GRAPHQL_ENDPOINT,
                     credentials: 'include',
+                    fetch: fetchWithoutPollTracing,
                 }) as unknown as ApolloLink,
             ]),
         ),
