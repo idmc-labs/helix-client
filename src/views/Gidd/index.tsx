@@ -5,10 +5,6 @@ import React, {
     useState,
 } from 'react';
 import {
-    Button,
-    ConfirmButton,
-    SelectInput,
-    useBooleanState,
     Tabs,
     TabList,
     Tab,
@@ -18,28 +14,24 @@ import { getOperationName } from 'apollo-link';
 import { _cs, isDefined } from '@togglecorp/fujs';
 import {
     gql,
-    useLazyQuery,
-    useMutation,
     useQuery,
+    useMutation,
 } from '@apollo/client';
 
 import ReportsTable from '#components/tables/ReportsTable';
 import PageHeader from '#components/PageHeader';
-import Message from '#components/Message';
 import Container from '#components/Container';
 import NotificationContext from '#components/NotificationContext';
-import DomainContext from '#components/DomainContext';
 import {
     UpdateDataMutation,
     UpdateDataMutationVariables,
     PendingGiddLogsQuery,
     PendingGiddLogsQueryVariables,
-    GiddReleaseOptionsQuery,
 } from '#generated/types';
 
 import GiddSettings from './GiddSettings';
 import StatusLogs, { STATUS_LOGS } from './StatusLogs';
-import NewReleaseModal from './NewReleaseModal';
+import ReleasesTable, { GIDD_RELEASE_RUNS } from './ReleasesTable';
 import styles from './styles.module.css';
 
 // NOTE: exporting this so that other requests can refetch this request
@@ -63,24 +55,6 @@ export const PENDING_STATUS_LOGS = gql`
 
 const statusLogsQueryName = getOperationName(STATUS_LOGS);
 const pendingStatusLogsQueryName = getOperationName(PENDING_STATUS_LOGS);
-
-// NOTE: not filtering by isLive so the live release can be republished
-// within its one-week window; the server refuses releases outside it
-const GIDD_RELEASE_OPTIONS = gql`
-    query GiddReleaseOptions {
-        giddReleases(ordering: "-created_at", pageSize: 50) {
-            results {
-                id
-                name
-                version
-            }
-        }
-    }
-`;
-
-type ReleaseOption = NonNullable<NonNullable<GiddReleaseOptionsQuery['giddReleases']>['results']>[number];
-const releaseKeySelector = (item: ReleaseOption) => item.id;
-const releaseLabelSelector = (item: ReleaseOption) => `${item.name} (${item.version})`;
 
 const UPDATE_DATA = gql`
     mutation UpdateData($releaseId: ID!) {
@@ -116,35 +90,14 @@ function Gidd(props: GiddProps) {
         notifyGQLError,
     } = useContext(NotificationContext);
 
-    const { user } = useContext(DomainContext);
-    const giddPermission = user?.permissions?.gidd;
-
-    const [activeTab, setActiveTab] = useState<GiddTab | undefined>('reports');
-
-    const [newReleaseModalShown, showNewReleaseModal, hideNewReleaseModal] = useBooleanState(false);
-
-    const [selectedReleaseId, setSelectedReleaseId] = useState<string | undefined>();
+    const [activeTab, setActiveTab] = useState<GiddTab | undefined>('release');
 
     const {
-        data: releaseOptionsData,
-        loading: releaseOptionsLoading,
-        refetch: refetchReleaseOptions,
-    } = useQuery<GiddReleaseOptionsQuery>(GIDD_RELEASE_OPTIONS, {
-        skip: !giddPermission?.update_gidd_data,
-    });
-    const releaseOptions = releaseOptionsData?.giddReleases?.results;
-    // NOTE: default to the latest release until the user picks one
-    const releaseId = selectedReleaseId ?? releaseOptions?.[0]?.id;
-
-    const [
-        start,
-        {
-            previousData,
-            data = previousData,
-            stopPolling,
-        },
-    ] = useLazyQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
-        pollInterval: 5_000,
+        previousData,
+        data = previousData,
+        startPolling,
+        stopPolling,
+    } = useQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
         // NOTE: onCompleted is only called once if the following option is not set
         // https://github.com/apollographql/apollo-client/issues/5531
         notifyOnNetworkStatusChange: true,
@@ -158,18 +111,19 @@ function Gidd(props: GiddProps) {
 
     const allCompleted = noLog || (isDefined(lastLog) && (lastLog.status === 'SUCCESS' || lastLog.status === 'FAILED'));
 
-    // NOTE: initially fetch query then continue polling until the count is zero
-    // This request can be fetched by other requests which will start the
-    // polling as well
+    // NOTE: poll while a run is in progress. A publish refetches this query,
+    // which turns allCompleted false and starts polling again.
+    // Polling is controlled explicitly as re-calling a lazy query's execute
+    // function does not restart polling after stopPolling in apollo 3.5
     useEffect(
         () => {
-            if (!allCompleted) {
-                start();
-            } else if (stopPolling) {
+            if (allCompleted) {
                 stopPolling();
+            } else {
+                startPolling(5_000);
             }
         },
-        [allCompleted, start, stopPolling],
+        [allCompleted, startPolling, stopPolling],
     );
 
     const [
@@ -181,7 +135,7 @@ function Gidd(props: GiddProps) {
             refetchQueries: [
                 statusLogsQueryName,
                 pendingStatusLogsQueryName,
-                getOperationName(GIDD_RELEASE_OPTIONS),
+                getOperationName(GIDD_RELEASE_RUNS),
             ].filter(isDefined),
             onCompleted: (response) => {
                 const { giddUpdateData: giddUpdateDataRes } = response;
@@ -208,12 +162,10 @@ function Gidd(props: GiddProps) {
         },
     );
 
-    const handleTrigger = useCallback(
-        () => {
-            if (releaseId) {
-                updateData({ variables: { releaseId } });
-            }
-        }, [updateData, releaseId],
+    const handlePublish = useCallback(
+        (releaseId: string) => {
+            updateData({ variables: { releaseId } });
+        }, [updateData],
     );
 
     return (
@@ -253,54 +205,16 @@ function Gidd(props: GiddProps) {
                 <div className={styles.mainContent}>
                     <PageHeader
                         title="GIDD"
-                        actions={giddPermission?.update_gidd_data && (
-                            <ConfirmButton
-                                name=""
-                                disabled={
-                                    createLoading
-                                    || !allCompleted
-                                    || releaseOptionsLoading
-                                    || !releaseOptions?.length
-                                }
-                                title={!releaseOptions?.length ? 'Create a release first' : undefined}
-                                onConfirm={handleTrigger}
-                                confirmationMessage={(
-                                    <SelectInput
-                                        label="Release *"
-                                        name="releaseId"
-                                        options={releaseOptions}
-                                        value={releaseId}
-                                        onChange={setSelectedReleaseId}
-                                        keySelector={releaseKeySelector}
-                                        labelSelector={releaseLabelSelector}
-                                        nonClearable
-                                    />
-                                )}
-                                variant="primary"
-                            >
-                                {!allCompleted ? 'Publishing Release' : 'Publish Release'}
-                            </ConfirmButton>
-                        )}
                     />
                     <TabPanel
                         name="release"
                         className={styles.tabPanel}
                     >
-                        <Container
-                            heading="Releases"
+                        <ReleasesTable
                             className={styles.largeContainer}
-                            headerActions={giddPermission?.manage_release && (
-                                <Button
-                                    name={undefined}
-                                    onClick={showNewReleaseModal}
-                                    variant="primary"
-                                >
-                                    New release
-                                </Button>
-                            )}
-                        >
-                            <Message message="Page under development." />
-                        </Container>
+                            onPublish={handlePublish}
+                            publishDisabled={createLoading || !allCompleted}
+                        />
                     </TabPanel>
                     <TabPanel
                         name="reports"
@@ -332,12 +246,6 @@ function Gidd(props: GiddProps) {
                     </div>
                 </div>
             </div>
-            {newReleaseModalShown && (
-                <NewReleaseModal
-                    onClose={hideNewReleaseModal}
-                    onSuccess={refetchReleaseOptions}
-                />
-            )}
         </Tabs>
     );
 }
