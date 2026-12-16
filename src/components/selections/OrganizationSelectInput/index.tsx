@@ -36,7 +36,11 @@ export const ORGANIZATION = gql`
                 organizationKind {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        name
+                        levelDisplay
+                    }
                 }
             }
         }

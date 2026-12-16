@@ -1,44 +1,40 @@
 import React from 'react';
-import { _cs } from '@togglecorp/fujs';
+import { _cs, isDefined } from '@togglecorp/fujs';
 import {
     IoTriangle,
 } from 'react-icons/io5';
 
-import { Sources_Reliability as SourcesReliability } from '#generated/types';
+import { Source_Type_Classification as SourceTypeClassification } from '#generated/types';
 
 import styles from './styles.module.css';
 
+const levelColor: Record<SourceTypeClassification, string> = {
+    LEVEL_1: 'var(--color-success)',
+    LEVEL_2: 'var(--color-warning)',
+    LEVEL_3: 'var(--color-danger)',
+};
+
 export interface SymbolCellProps {
     className?: string | null | undefined;
-    sourcesData?: SourcesReliability | null | undefined;
+    level?: SourceTypeClassification | null | undefined;
+    label?: string | null | undefined;
 }
 
 function SymbolCell(props: SymbolCellProps) {
     const {
         className,
-        sourcesData,
+        level,
+        label,
     } = props;
 
     return (
         <div className={_cs(styles.symbolDesign, className)}>
-            {(sourcesData === 'LOW' || sourcesData === 'LOW_TO_MEDIUM') && (
+            {isDefined(level) && (
                 <IoTriangle
-                    title={sourcesData}
-                    style={{ color: 'var(--color-danger)' }}
+                    style={{ color: levelColor[level] }}
                 />
             )}
-            {(sourcesData === 'MEDIUM' || sourcesData === 'MEDIUM_TO_HIGH' || sourcesData === 'LOW_TO_HIGH') && (
-                <IoTriangle
-                    title={sourcesData}
-                    style={{ color: 'var(--color-warning)' }}
-                />
-            )}
-            {sourcesData === 'HIGH' && (
-                <IoTriangle
-                    title={sourcesData}
-                    style={{ color: 'var(--color-success' }}
-                />
-            )}
+            {label}
         </div>
     );
 }
