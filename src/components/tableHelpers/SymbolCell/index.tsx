@@ -4,13 +4,11 @@ import {
     IoTriangle,
 } from 'react-icons/io5';
 
-import { Sources_Reliability as SourcesReliability } from '#generated/types';
-
 import styles from './styles.module.css';
 
 export interface SymbolCellProps {
     className?: string | null | undefined;
-    sourcesData?: SourcesReliability | null | undefined;
+    sourcesData?: string | null | undefined;
 }
 
 function SymbolCell(props: SymbolCellProps) {
@@ -21,24 +19,22 @@ function SymbolCell(props: SymbolCellProps) {
 
     return (
         <div className={_cs(styles.symbolDesign, className)}>
-            {(sourcesData === 'LOW' || sourcesData === 'LOW_TO_MEDIUM') && (
+            {sourcesData === 'Low' && (
                 <IoTriangle
-                    title={sourcesData}
                     style={{ color: 'var(--color-danger)' }}
                 />
             )}
-            {(sourcesData === 'MEDIUM' || sourcesData === 'MEDIUM_TO_HIGH' || sourcesData === 'LOW_TO_HIGH') && (
+            {sourcesData === 'Medium' && (
                 <IoTriangle
-                    title={sourcesData}
                     style={{ color: 'var(--color-warning)' }}
                 />
             )}
-            {sourcesData === 'HIGH' && (
+            {sourcesData === 'High' && (
                 <IoTriangle
-                    title={sourcesData}
-                    style={{ color: 'var(--color-success' }}
+                    style={{ color: 'var(--color-success)' }}
                 />
             )}
+            {sourcesData}
         </div>
     );
 }

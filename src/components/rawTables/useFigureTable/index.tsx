@@ -103,7 +103,7 @@ export const FIGURE_LIST = gql`
                 category
                 categoryDisplay
                 geolocations
-                sourcesReliability
+                sourcesClassificationDisplay
                 country {
                     id
                     idmcShortName
@@ -408,15 +408,15 @@ function useFigureTable(props: Props) {
                 SymbolCellProps,
                 TableHeaderCellProps
             > = {
-                id: 'sources_reliability',
-                title: 'Sources Reliability',
+                id: 'sources_classification',
+                title: 'Source Type Classification',
                 headerCellRenderer: TableHeaderCell,
                 headerCellRendererParams: {
                     sortable: true,
                 },
                 cellRenderer: SymbolCell,
                 cellRendererParams: (_, datum) => ({
-                    sourcesData: datum?.sourcesReliability,
+                    sourcesData: datum.sourcesClassificationDisplay,
                 }),
             };
 
