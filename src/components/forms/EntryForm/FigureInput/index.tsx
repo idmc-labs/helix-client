@@ -855,31 +855,14 @@ function FigureInput(props: FigureInputProps) {
         [selectedSources],
     );
 
-    const reliability = useMemo(
+    const sourceTypeClassification = useMemo(
         () => {
-            const sourcesReliabilities = selectedSources?.map(
-                (item) => item.organizationKind?.reliability,
-            ) ?? [];
-            const low = (
-                (sourcesReliabilities.includes('LOW') && 'LOW')
-                || (sourcesReliabilities.includes('MEDIUM') && 'MEDIUM')
-                || (sourcesReliabilities.includes('HIGH') && 'HIGH')
-                || undefined
+            const classifications = selectedSources?.map(
+                (item) => item.organizationKind?.sourceType?.levelDisplay,
             );
-            const high = (
-                (sourcesReliabilities.includes('HIGH') && 'HIGH')
-                || (sourcesReliabilities.includes('MEDIUM') && 'MEDIUM')
-                || (sourcesReliabilities.includes('LOW') && 'LOW')
-                || undefined
+            return ['Low', 'Medium', 'High'].find(
+                (item) => classifications?.includes(item),
             );
-
-            if (!low && !high) {
-                return undefined;
-            }
-            if (low === high) {
-                return low;
-            }
-            return `${low} to ${high}`;
         },
         [selectedSources],
     );
@@ -1924,9 +1907,9 @@ function FigureInput(props: FigureInputProps) {
                         chip
                     />
                     <TextInput
-                        name="reliability"
-                        label="Level of Reliability"
-                        value={reliability}
+                        name="sourceTypeClassification"
+                        label="Source Type Classification"
+                        value={sourceTypeClassification}
                         disabled={disabled || eventNotChosen}
                         readOnly
                     />

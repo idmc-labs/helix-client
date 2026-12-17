@@ -76,7 +76,11 @@ export const FIGURE_FRAGMENT = gql`
                 organizationKind {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        name
+                        levelDisplay
+                    }
                 }
             }
         }
@@ -225,7 +229,11 @@ export const ENTRY_FRAGMENT = gql`
                 organizationKind {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        name
+                        levelDisplay
+                    }
                 }
             }
         }
