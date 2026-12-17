@@ -37,7 +37,6 @@ import { transformToFormError } from '#utils/errorTransform';
 
 import {
     basicEntityKeySelector,
-    basicEntityLabelSelector,
     enumKeySelector,
     enumLabelSelector,
     GetEnumOptions,
@@ -64,6 +63,10 @@ const GET_ORGANIZATION_KIND_LIST = gql`
             results {
                 id
                 name
+                sourceType {
+                    id
+                    name
+                }
             }
         }
         organizationCategoryList: __type(name: "ORGANIZATION_CATEGORY") {
@@ -188,6 +191,12 @@ const schema: FormSchema = {
 };
 
 const defaultFormValues: PartialForm<FormType> = {};
+
+type OrganizationKindOption = NonNullable<NonNullable<OrganizationKindListQuery['organizationKindList']>['results']>[number];
+
+function organizationKindLabelSelector(kind: OrganizationKindOption) {
+    return `${kind.name} (${kind.sourceType.name})`;
+}
 
 interface OrganizationFormProps {
     id?: string | undefined;
@@ -444,7 +453,7 @@ function OrganizationForm(props: OrganizationFormProps) {
                     options={organizationKindList}
                     value={value.organizationKind}
                     keySelector={basicEntityKeySelector}
-                    labelSelector={basicEntityLabelSelector}
+                    labelSelector={organizationKindLabelSelector}
                     onChange={onValueChange}
                     error={error?.fields?.organizationKind}
                     disabled={disabled || organizationKindsLoading || !!organizationKindsError}
