@@ -13,6 +13,22 @@
     }
 }
 
+/* NOTE: the cell values have a line break */
+.multiline-cell > div {
+    white-space: pre;
+}
+
+/* NOTE: only the second line, the time left to edit, is small and dim */
+.status-cell > div {
+    color: var(--color-text-label);
+    font-size: var(--font-size-small);
+
+    &::first-line {
+        color: var(--color-text);
+        font-size: var(--font-size-medium);
+    }
+}
+
 .publish-message {
     display: flex;
     flex-direction: column;

@@ -17,8 +17,9 @@ import {
     PurgeNull,
 } from '@togglecorp/toggle-form';
 import { gql, useMutation, useQuery } from '@apollo/client';
-import { _cs, formatDateToString } from '@togglecorp/fujs';
+import { formatDateToString } from '@togglecorp/fujs';
 
+import FormActions from '#components/FormActions';
 import NonFieldError from '#components/NonFieldError';
 import Loading from '#components/Loading';
 import MarkdownEditor from '#components/MarkdownEditor';
@@ -113,16 +114,14 @@ const defaultFormValues: PartialForm<FormType> = {
 };
 
 interface Props {
-    className?: string;
     // NOTE: create a new draft release when id is not set
     id?: string;
     onClose: () => void;
-    onSuccess?: () => void;
+    onSuccess: () => void;
 }
 
 function ReleaseFormModal(props: Props) {
     const {
-        className,
         id,
         onClose,
         onSuccess,
@@ -179,9 +178,7 @@ function ReleaseFormModal(props: Props) {
                     children: successMessage,
                     variant: 'success',
                 });
-                if (onSuccess) {
-                    onSuccess();
-                }
+                onSuccess();
                 onClose();
             }
         },
@@ -258,14 +255,13 @@ function ReleaseFormModal(props: Props) {
 
     return (
         <Modal
-            className={_cs(className, styles.modal)}
+            className={styles.modal}
             heading={id ? 'Edit release' : 'New release'}
             onClose={onClose}
             size="large"
             freeHeight
-            footerClassName={styles.footer}
             footer={(
-                <>
+                <FormActions>
                     <Button
                         name={undefined}
                         onClick={onClose}
@@ -281,7 +277,7 @@ function ReleaseFormModal(props: Props) {
                     >
                         {id ? 'Save' : 'Save draft'}
                     </Button>
-                </>
+                </FormActions>
             )}
         >
             {loading && <Loading absolute />}

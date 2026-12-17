@@ -6,7 +6,8 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import { gql, useQuery } from '@apollo/client';
+import { gql, useQuery, useMutation } from '@apollo/client';
+import { getOperationName } from 'apollo-link';
 import { _cs, isDefined, listToGroupList } from '@togglecorp/fujs';
 import {
     Table,
@@ -16,7 +17,12 @@ import {
     createExpandColumn,
     useTableRowExpansion,
 } from '@togglecorp/toggle-ui';
-import { IoShareOutline, IoAdd, IoInformationCircleOutline } from 'react-icons/io5';
+import {
+    IoShareOutline,
+    IoAdd,
+    IoDownloadOutline,
+    IoInformationCircleOutline,
+} from 'react-icons/io5';
 
 import TableMessage from '#components/TableMessage';
 import Container from '#components/Container';
@@ -26,6 +32,8 @@ import Row from '#components/Row';
 import TextBlock from '#components/TextBlock';
 import { formatDate, formatDateTimeLong } from '#components/DateTime';
 import DomainContext from '#components/DomainContext';
+import NotificationContext from '#components/NotificationContext';
+import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
 import ActionCell, { ActionProps } from '#components/tableHelpers/Action';
 import QuickActionConfirmButton from '#components/QuickActionConfirmButton';
 import {
@@ -35,7 +43,7 @@ import {
     createCustomActionColumn,
     EXPAND_COLUMN_WIDTH,
 } from '#components/tableHelpers';
-import { expandObject, hasNoData, formatElapsedTime } from '#utils/common';
+import { diff, hasNoData, formatElapsedTime } from '#utils/common';
 import useFilterState from '#hooks/useFilterState';
 import useModalState from '#hooks/useModalState';
 import { PurgeNull } from '#types';
@@ -45,11 +53,15 @@ import {
     GiddReleaseRunsQuery,
     GiddReleaseRunsQueryVariables,
     GiddLiveReleaseQuery,
+    ExportGiddUpdatedDisplacementsMutation,
+    ExportGiddUpdatedDisplacementsMutationVariables,
 } from '#generated/types';
 
 import ReleaseFormModal from '../ReleaseFormModal';
 import ReleaseFilter from './ReleaseFilter';
 import styles from './styles.module.css';
+
+const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
 
 const GIDD_RELEASE_LIST = gql`
     query GiddReleaseList(
@@ -71,6 +83,8 @@ const GIDD_RELEASE_LIST = gql`
                 version
                 releaseDate
                 isLive
+                status
+                statusDisplay
                 createdBy {
                     id
                     fullName
@@ -92,15 +106,16 @@ const GIDD_LIVE_RELEASE = gql`
 
 // NOTE: exporting so that publishing can refetch the runs
 export const GIDD_RELEASE_RUNS = gql`
-    query GiddReleaseRuns($releases: [ID!], $pageSize: Int) {
+    query GiddReleaseRuns($releases: [ID!]) {
         giddLogs(
             filters: { releases: $releases },
             ordering: "-triggered_at",
-            pageSize: $pageSize,
+            pageSize: 100,
         ) {
             results {
                 id
                 status
+                statusDisplay
                 triggeredAt
                 completedAt
                 triggeredBy {
@@ -115,12 +130,25 @@ export const GIDD_RELEASE_RUNS = gql`
     }
 `;
 
+const GIDD_UPDATED_DISPLACEMENTS_DOWNLOAD = gql`
+    mutation ExportGiddUpdatedDisplacements(
+        $filters: UpdatedDisplacementExportFilterDataInputType!,
+    ) {
+        exportGiddUpdatedDisplacements(
+            filters: $filters,
+        ) {
+            errors
+            ok
+        }
+    }
+`;
+
 // ponytail: status, last run, first published and the one-week window are
 // derived from the runs of the visible releases, capped at the server's max
 // page size (100). Move these to fields on GiddReleaseType when the server
 // exposes them, so the rules live in one place.
-const MAX_RUNS = 100;
-const REPUBLISH_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const REPUBLISH_WINDOW_MS = 7 * 24 * HOUR_MS;
 
 type ReleaseFields = NonNullable<NonNullable<GiddReleaseListQuery['giddReleases']>['results']>[number];
 type RunFields = NonNullable<NonNullable<GiddReleaseRunsQuery['giddLogs']>['results']>[number];
@@ -128,26 +156,23 @@ type RunFields = NonNullable<NonNullable<GiddReleaseRunsQuery['giddLogs']>['resu
 const releaseKeySelector = (item: ReleaseFields) => item.id;
 const runKeySelector = (item: RunFields) => item.id;
 
-const runStatusLabel: Record<string, string> = {
-    SUCCESS: 'Succeeded',
-    FAILED: 'Failed',
-    PENDING: 'Running',
-};
-
-function getDurationInSeconds(run: RunFields) {
-    if (!run.completedAt) {
+function getTimeLeftLabel(editableUntil: number) {
+    const hours = Math.ceil((editableUntil - Date.now()) / HOUR_MS);
+    if (hours <= 0) {
         return undefined;
     }
-    return Math.round(
-        (new Date(run.completedAt).getTime() - new Date(run.triggeredAt).getTime()) / 1000,
-    );
+    const [value, unit] = hours > 24
+        ? [Math.ceil(hours / 24), 'day']
+        : [hours, 'hour'];
+    return `${value} ${unit}${value === 1 ? '' : 's'} left to edit`;
 }
 
 interface ReleaseSummary {
     runs: RunFields[];
     lastRun: RunFields | undefined;
     firstSuccess: RunFields | undefined;
-    windowOpen: boolean;
+    // NOTE: undefined for drafts, the window starts at the first successful run
+    editableUntil: number | undefined;
 }
 
 interface ReleasesTableProps {
@@ -166,6 +191,11 @@ function ReleasesTable(props: ReleasesTableProps) {
 
     const { user } = useContext(DomainContext);
     const giddPermission = user?.permissions?.gidd;
+
+    const {
+        notify,
+        notifyGQLError,
+    } = useContext(NotificationContext);
 
     const {
         page,
@@ -212,10 +242,7 @@ function ReleasesTable(props: ReleasesTableProps) {
             ordering,
             page,
             pageSize,
-            filters: expandObject<NonNullable<GiddReleaseListQueryVariables['filters']>>(
-                filter,
-                {},
-            ),
+            filters: filter,
         }),
         [ordering, page, pageSize, filter],
     );
@@ -247,10 +274,7 @@ function ReleasesTable(props: ReleasesTableProps) {
         GIDD_RELEASE_RUNS,
         {
             skip: !releaseIds || releaseIds.length <= 0,
-            variables: {
-                releases: releaseIds,
-                pageSize: MAX_RUNS,
-            },
+            variables: { releases: releaseIds },
         },
     );
 
@@ -282,7 +306,6 @@ function ReleasesTable(props: ReleasesTableProps) {
                 runs.filter((run) => isDefined(run.release)),
                 (run) => run.release?.id as string,
             );
-            const now = Date.now();
             return Object.fromEntries(
                 Object.entries(grouped).map(([releaseId, releaseRuns]): [
                     string,
@@ -296,8 +319,9 @@ function ReleasesTable(props: ReleasesTableProps) {
                         runs: releaseRuns,
                         lastRun: releaseRuns[0],
                         firstSuccess,
-                        windowOpen: !firstPublishedAt
-                            || now - new Date(firstPublishedAt).getTime() < REPUBLISH_WINDOW_MS,
+                        editableUntil: firstPublishedAt
+                            ? new Date(firstPublishedAt).getTime() + REPUBLISH_WINDOW_MS
+                            : undefined,
                     }];
                 }),
             );
@@ -310,9 +334,50 @@ function ReleasesTable(props: ReleasesTableProps) {
             runs: [],
             lastRun: undefined,
             firstSuccess: undefined,
-            windowOpen: true,
+            editableUntil: undefined,
         },
         [summaryByRelease],
+    );
+
+    const [
+        exportUpdatedDisplacements,
+        { loading: exportingUpdatedDisplacements },
+    ] = useMutation<
+        ExportGiddUpdatedDisplacementsMutation,
+        ExportGiddUpdatedDisplacementsMutationVariables
+    >(
+        GIDD_UPDATED_DISPLACEMENTS_DOWNLOAD,
+        {
+            refetchQueries: downloadsCountQueryName ? [downloadsCountQueryName] : undefined,
+            onCompleted: (response) => {
+                const { exportGiddUpdatedDisplacements: exportResponse } = response;
+                if (!exportResponse) {
+                    return;
+                }
+                const { errors, ok } = exportResponse;
+                if (errors) {
+                    notifyGQLError(errors);
+                }
+                if (ok) {
+                    notify({
+                        children: 'Export started successfully!',
+                    });
+                }
+            },
+            onError: (error) => {
+                notify({
+                    children: error.message,
+                    variant: 'error',
+                });
+            },
+        },
+    );
+
+    const handleExport = useCallback(
+        () => {
+            exportUpdatedDisplacements({ variables: { filters: {} } });
+        },
+        [exportUpdatedDisplacements],
     );
 
     const runColumns = useMemo(
@@ -320,7 +385,7 @@ function ReleasesTable(props: ReleasesTableProps) {
             createTextColumn<RunFields, string>(
                 'status',
                 'Result',
-                (run) => runStatusLabel[run.status ?? ''] ?? run.status,
+                (run) => run.statusDisplay,
             ),
             createDateTimeColumn<RunFields, string>(
                 'triggered_at',
@@ -335,10 +400,11 @@ function ReleasesTable(props: ReleasesTableProps) {
             createTextColumn<RunFields, string>(
                 'duration',
                 'Duration',
-                (run) => {
-                    const seconds = getDurationInSeconds(run);
-                    return isDefined(seconds) ? formatElapsedTime(seconds) : undefined;
-                },
+                (run) => (
+                    run.completedAt
+                        ? formatElapsedTime(diff(run.completedAt, run.triggeredAt))
+                        : undefined
+                ),
             ),
         ]),
         [],
@@ -393,127 +459,162 @@ function ReleasesTable(props: ReleasesTableProps) {
                 (release) => release.releaseDate,
                 { sortable: true },
             ),
-            createTextColumn<ReleaseFields, string>(
-                'status',
-                'Status',
-                (release) => (
-                    isDefined(getSummary(release.id).firstSuccess) ? 'Published' : 'Draft'
+            {
+                ...createTextColumn<ReleaseFields, string>(
+                    'status',
+                    'Status',
+                    (release) => {
+                        const { editableUntil } = getSummary(release.id);
+                        const timeLeft = release.status === 'PUBLISHED' && isDefined(editableUntil)
+                            ? getTimeLeftLabel(editableUntil)
+                            : undefined;
+                        return timeLeft
+                            ? `${release.statusDisplay}\n${timeLeft}`
+                            : release.statusDisplay;
+                    },
+                    undefined,
+                    'medium-large',
                 ),
-                undefined,
-                'small',
-            ),
-            createTextColumn<ReleaseFields, string>(
-                'last_run',
-                'Last run',
-                (release) => {
-                    const { lastRun } = getSummary(release.id);
-                    if (!lastRun) {
-                        return 'No runs yet';
-                    }
-                    const label = runStatusLabel[lastRun.status ?? ''] ?? lastRun.status;
-                    return `${label}, ${formatDateTimeLong(lastRun.completedAt ?? lastRun.triggeredAt)}`;
-                },
-                undefined,
-                'large',
-            ),
+                cellContainerClassName: _cs(styles.multilineCell, styles.statusCell),
+            },
+            {
+                ...createTextColumn<ReleaseFields, string>(
+                    'last_run',
+                    'Last run',
+                    (release) => {
+                        const { lastRun } = getSummary(release.id);
+                        if (!lastRun) {
+                            return 'No runs yet';
+                        }
+                        return `${lastRun.statusDisplay}\n${formatDateTimeLong(lastRun.completedAt ?? lastRun.triggeredAt)}`;
+                    },
+                    undefined,
+                    'large',
+                ),
+                cellContainerClassName: styles.multilineCell,
+            },
             createTextColumn<ReleaseFields, string>(
                 'created_by',
                 'Created by',
                 (release) => release.createdBy?.fullName,
             ),
-            createTextColumn<ReleaseFields, string>(
-                'first_published',
-                'First published',
-                (release) => {
-                    const { firstSuccess } = getSummary(release.id);
-                    if (!firstSuccess) {
-                        return undefined;
-                    }
-                    const publishedAt = firstSuccess.completedAt ?? firstSuccess.triggeredAt;
-                    return `${firstSuccess.triggeredBy?.fullName}, ${formatDate(publishedAt)}`;
-                },
-                undefined,
-                'large',
-            ),
+            {
+                ...createTextColumn<ReleaseFields, string>(
+                    'first_published',
+                    'First published',
+                    (release) => {
+                        const { firstSuccess } = getSummary(release.id);
+                        if (!firstSuccess) {
+                            return undefined;
+                        }
+                        const publishedAt = firstSuccess.completedAt ?? firstSuccess.triggeredAt;
+                        return `${firstSuccess.triggeredBy?.fullName}\n${formatDate(publishedAt)}`;
+                    },
+                    undefined,
+                    'large',
+                ),
+                cellContainerClassName: styles.multilineCell,
+            },
             createCustomActionColumn<ReleaseFields, string, ActionProps>(
                 ActionCell,
                 (_, release) => {
-                    const { windowOpen } = getSummary(release.id);
+                    const { editableUntil } = getSummary(release.id);
+                    const windowOpen = !editableUntil || Date.now() < editableUntil;
                     return {
                         id: release.id,
                         // NOTE: edit is always shown and disabled once the window closes
                         onEdit: giddPermission?.manage_release ? showReleaseForm : undefined,
                         disabled: !windowOpen,
-                        children: giddPermission?.update_gidd_data && (
-                            <QuickActionConfirmButton
-                                name={release.id}
-                                onConfirm={onPublish}
-                                title="Publish release"
-                                confirmationHeader="Publish release"
-                                confirmLabel="Publish release"
-                                cancelLabel="Cancel"
-                                confirmationMessage={(
-                                    <div className={styles.publishMessage}>
-                                        <Row>
-                                            <TextBlock
-                                                label="Release"
-                                                value={release.name}
-                                            />
-                                            <TextBlock
-                                                label="Version"
-                                                value={release.version}
-                                            />
-                                            <TextBlock
-                                                label="Release date"
-                                                value={formatDate(release.releaseDate)}
-                                            />
-                                        </Row>
-                                        <p className={styles.info}>
-                                            <IoInformationCircleOutline />
-                                            <span>
-                                                This starts a GIDD update run for this release.
-                                            </span>
-                                        </p>
-                                        <p className={styles.info}>
-                                            <IoInformationCircleOutline />
-                                            <span>
-                                                When the run succeeds, its data replaces the
-                                                public GIDD data and this release becomes live.
-                                                {liveRelease && liveRelease.id !== release.id && (
-                                                    ` Until then, ${liveRelease.name} (${
-                                                        liveRelease.version
-                                                    }) stays live.`
-                                                )}
-                                            </span>
-                                        </p>
-                                        <p className={styles.info}>
-                                            <IoInformationCircleOutline />
-                                            <span>
-                                                For one week after that first successful run
-                                                you can edit and republish this release. After
-                                                that it becomes read-only, and new figures need
-                                                a new release.
-                                            </span>
-                                        </p>
-                                        <p className={styles.note}>
-                                            Only one publish run can run at a time.
-                                            Other publish actions are unavailable
-                                            until this one finishes.
-                                        </p>
-                                    </div>
+                        children: (
+                            <>
+                                {windowOpen && (
+                                    <QuickActionConfirmButton
+                                        name={undefined}
+                                        onConfirm={handleExport}
+                                        title="Export figures to be published"
+                                        confirmationHeader="Confirm Export"
+                                        confirmationMessage="This exports the figures that would be published if a release were published now. It does not change any published data. The file will arrive in your downloads."
+                                        disabled={exportingUpdatedDisplacements}
+                                        transparent
+                                    >
+                                        <IoDownloadOutline />
+                                    </QuickActionConfirmButton>
                                 )}
-                                disabled={publishDisabled || !windowOpen}
-                                transparent
-                            >
-                                <IoShareOutline />
-                            </QuickActionConfirmButton>
+                                {giddPermission?.update_gidd_data && (
+                                    <QuickActionConfirmButton
+                                        name={release.id}
+                                        onConfirm={onPublish}
+                                        title="Publish release"
+                                        confirmationHeader="Publish release"
+                                        confirmLabel="Publish release"
+                                        cancelLabel="Cancel"
+                                        confirmationMessage={(
+                                            <div className={styles.publishMessage}>
+                                                <Row>
+                                                    <TextBlock
+                                                        label="Release"
+                                                        value={release.name}
+                                                    />
+                                                    <TextBlock
+                                                        label="Version"
+                                                        value={release.version}
+                                                    />
+                                                    <TextBlock
+                                                        label="Release date"
+                                                        value={formatDate(release.releaseDate)}
+                                                    />
+                                                </Row>
+                                                <p className={styles.info}>
+                                                    <IoInformationCircleOutline />
+                                                    <span>
+                                                        This starts a GIDD update run for
+                                                        this release.
+                                                    </span>
+                                                </p>
+                                                <p className={styles.info}>
+                                                    <IoInformationCircleOutline />
+                                                    <span>
+                                                        When the run succeeds, its data replaces
+                                                        the public GIDD data and this release
+                                                        becomes live.
+                                                        {liveRelease
+                                                            && liveRelease.id !== release.id && (
+                                                            ` Until then, ${liveRelease.name} (${
+                                                                liveRelease.version
+                                                            }) stays live.`
+                                                        )}
+                                                    </span>
+                                                </p>
+                                                <p className={styles.info}>
+                                                    <IoInformationCircleOutline />
+                                                    <span>
+                                                        For one week after that first successful
+                                                        run you can edit and republish this
+                                                        release. After that it becomes read-only,
+                                                        and new figures need a new release.
+                                                    </span>
+                                                </p>
+                                                <p className={styles.note}>
+                                                    Only one publish run can run at a time.
+                                                    Other publish actions are unavailable
+                                                    until this one finishes.
+                                                </p>
+                                            </div>
+                                        )}
+                                        disabled={publishDisabled || !windowOpen}
+                                        transparent
+                                    >
+                                        <IoShareOutline />
+                                    </QuickActionConfirmButton>
+                                )}
+                            </>
                         ),
                     };
                 },
                 'action',
                 '',
                 undefined,
-                2,
+                3,
             ),
         ]),
         [
@@ -525,6 +626,8 @@ function ReleasesTable(props: ReleasesTableProps) {
             showReleaseForm,
             onPublish,
             publishDisabled,
+            handleExport,
+            exportingUpdatedDisplacements,
             liveRelease,
         ],
     );

@@ -10,14 +10,13 @@ import {
 import Container from '#components/Container';
 import Loading from '#components/Loading';
 import TableMessage from '#components/TableMessage';
-import { formatDate, formatDateTimeLong } from '#components/DateTime';
+import { formatDateTimeLong } from '#components/DateTime';
 import {
     createTextColumn,
     createDateTimeColumn,
 } from '#components/tableHelpers';
 import {
     diff,
-    expandObject,
     formatElapsedTime,
     hasNoData,
 } from '#utils/common';
@@ -26,8 +25,6 @@ import { PurgeNull } from '#types';
 import {
     StatusLogsQuery,
     StatusLogsQueryVariables,
-    FailedStatusLogsCountQuery,
-    FailedStatusLogsCountQueryVariables,
 } from '#generated/types';
 
 import StatusLogFilter from './StatusLogFilter';
@@ -68,14 +65,6 @@ export const STATUS_LOGS = gql`
     }
 `;
 
-const FAILED_STATUS_LOGS_COUNT = gql`
-    query FailedStatusLogsCount($filters: GiddStatusLogFilterDataInputType) {
-        giddLogs(filters: $filters, pageSize: 1) {
-            totalCount
-        }
-    }
-`;
-
 type StatusLogFields = NonNullable<NonNullable<StatusLogsQuery['giddLogs']>['results']>[number];
 type StatusLogFilters = NonNullable<StatusLogsQueryVariables['filters']>;
 
@@ -112,19 +101,14 @@ function StatusLogs(props: StatusLogsProps) {
         },
     });
 
-    const filters = useMemo(
-        () => expandObject<StatusLogFilters>(filter, {}),
-        [filter],
-    );
-
     const statusLogVariables = useMemo(
         (): StatusLogsQueryVariables => ({
             ordering,
             page,
             pageSize,
-            filters,
+            filters: filter,
         }),
-        [ordering, page, pageSize, filters],
+        [ordering, page, pageSize, filter],
     );
 
     const {
@@ -137,26 +121,8 @@ function StatusLogs(props: StatusLogsProps) {
         { variables: statusLogVariables },
     );
 
-    // NOTE: the failed count follows the applied filters
-    const { data: failedData } = useQuery<
-        FailedStatusLogsCountQuery,
-        FailedStatusLogsCountQueryVariables
-    >(FAILED_STATUS_LOGS_COUNT, {
-        variables: {
-            filters: { ...filters, status: ['FAILED'] },
-        },
-    });
-
     const statusLogs = statusLogData?.giddLogs?.results;
     const totalStatusLogsCount = statusLogData?.giddLogs?.totalCount ?? 0;
-    // NOTE: no failed runs are listed when the status filter leaves them out
-    const failedCount = !filters.status?.length || filters.status.includes('FAILED')
-        ? failedData?.giddLogs?.totalCount ?? 0
-        : 0;
-    // NOTE: the first log on page 1 is the latest only when sorted newest first
-    const latestRun = page === 1 && ordering === '-triggered_at'
-        ? statusLogs?.[0]
-        : undefined;
 
     const columns = useMemo(
         () => ([
@@ -208,12 +174,6 @@ function StatusLogs(props: StatusLogsProps) {
             className={_cs(className, styles.container)}
             contentClassName={styles.content}
             heading="Status Logs"
-            headerActions={totalStatusLogsCount > 0 && (
-                <span>
-                    {`${totalStatusLogsCount} runs · ${failedCount} failed`}
-                    {latestRun && ` · latest ${formatDate(latestRun.triggeredAt)}`}
-                </span>
-            )}
             description={(
                 <StatusLogFilter
                     currentFilter={rawFilter}
