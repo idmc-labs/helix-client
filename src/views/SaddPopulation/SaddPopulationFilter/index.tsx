@@ -15,13 +15,11 @@ import { IoSearchOutline } from 'react-icons/io5';
 
 import NonFieldError from '#components/NonFieldError';
 
-import { PopulationStatus } from '../dummyData';
 import styles from './styles.module.css';
 
 export type SaddPopulationFilterFields = {
     search?: string;
     year?: number;
-    status?: PopulationStatus;
 };
 
 type FormSchema = ObjectSchema<PartialForm<SaddPopulationFilterFields>>;
@@ -31,7 +29,6 @@ const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         search: [],
         year: [],
-        status: [],
     }),
 };
 
