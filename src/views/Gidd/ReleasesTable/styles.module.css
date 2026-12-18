@@ -1,0 +1,55 @@
+.container {
+    flex: 1;
+}
+
+.content {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+
+    .table {
+        width: 100%;
+        overflow-x: auto;
+    }
+}
+
+/* NOTE: the cell values have a line break */
+.multiline-cell > div {
+    white-space: pre;
+}
+
+/* NOTE: only the second line, the time left to edit, is small and dim */
+.status-cell > div {
+    color: var(--color-text-label);
+    font-size: var(--font-size-small);
+
+    &::first-line {
+        color: var(--color-text);
+        font-size: var(--font-size-medium);
+    }
+}
+
+.publish-message {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-medium);
+
+    p {
+        margin: 0;
+    }
+
+    .info {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--spacing-small);
+
+        svg {
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+    }
+
+    .note {
+        margin-top: var(--spacing-small);
+    }
+}

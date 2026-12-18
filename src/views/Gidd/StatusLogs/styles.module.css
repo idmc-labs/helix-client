@@ -1,5 +1,14 @@
-.exports-content {
+.container {
+    flex: 1;
+}
+
+.content {
     display: flex;
+    position: relative;
     flex-direction: column;
-    gap: var(--spacing-large);
+
+    .table {
+        width: 100%;
+        overflow-x: auto;
+    }
 }
