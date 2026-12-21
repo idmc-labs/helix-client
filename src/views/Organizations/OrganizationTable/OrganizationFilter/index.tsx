@@ -37,6 +37,10 @@ const GET_ORGANIZATION_OPTIONS = gql`
             results {
                 id
                 name
+                sourceType {
+                    id
+                    name
+                }
             }
         }
         organizationCategoryList: __type(name: "ORGANIZATION_CATEGORY") {
@@ -47,6 +51,15 @@ const GET_ORGANIZATION_OPTIONS = gql`
         }
     }
 `;
+
+type OrganizationKindOption = NonNullable<NonNullable<OrganizationOptionsQuery['organizationKindList']>['results']>[number];
+
+const organizationKindGroupKeySelector = (kind: OrganizationKindOption) => (
+    kind.sourceType.id
+);
+const organizationKindGroupLabelSelector = (kind: OrganizationKindOption) => (
+    kind.sourceType.name
+);
 
 type OrganizationFilterFields = NonNullable<OrganizationsListQueryVariables['filters']>;
 type FormType = PurgeNull<PartialForm<OrganizationFilterFields>>;
@@ -161,6 +174,9 @@ function OrganizationFilter(props: OrganizationFilterProps) {
                     onChange={onValueChange}
                     error={error?.fields?.organizationKinds?.$internal}
                     disabled={organizationOptionsLoading || !!organizationOptionsError}
+                    groupKeySelector={organizationKindGroupKeySelector}
+                    groupLabelSelector={organizationKindGroupLabelSelector}
+                    grouped
                 />
                 <MultiSelectInput
                     className={styles.input}

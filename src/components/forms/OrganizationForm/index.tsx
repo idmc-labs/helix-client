@@ -37,6 +37,7 @@ import { transformToFormError } from '#utils/errorTransform';
 
 import {
     basicEntityKeySelector,
+    basicEntityLabelSelector,
     enumKeySelector,
     enumLabelSelector,
     GetEnumOptions,
@@ -194,9 +195,12 @@ const defaultFormValues: PartialForm<FormType> = {};
 
 type OrganizationKindOption = NonNullable<NonNullable<OrganizationKindListQuery['organizationKindList']>['results']>[number];
 
-function organizationKindLabelSelector(kind: OrganizationKindOption) {
-    return `${kind.name} (${kind.sourceType.name})`;
-}
+const organizationKindGroupKeySelector = (kind: OrganizationKindOption) => (
+    kind.sourceType.id
+);
+const organizationKindGroupLabelSelector = (kind: OrganizationKindOption) => (
+    kind.sourceType.name
+);
 
 interface OrganizationFormProps {
     id?: string | undefined;
@@ -453,10 +457,13 @@ function OrganizationForm(props: OrganizationFormProps) {
                     options={organizationKindList}
                     value={value.organizationKind}
                     keySelector={basicEntityKeySelector}
-                    labelSelector={organizationKindLabelSelector}
+                    labelSelector={basicEntityLabelSelector}
                     onChange={onValueChange}
                     error={error?.fields?.organizationKind}
                     disabled={disabled || organizationKindsLoading || !!organizationKindsError}
+                    groupKeySelector={organizationKindGroupKeySelector}
+                    groupLabelSelector={organizationKindGroupLabelSelector}
+                    grouped
                 />
                 <SelectInput
                     label="Geographical Coverage *"
