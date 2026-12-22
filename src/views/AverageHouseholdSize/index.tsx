@@ -11,6 +11,7 @@ import {
     Pager,
     SortContext,
     Table,
+    createYesNoColumn,
 } from '@togglecorp/toggle-ui';
 
 import Container from '#components/Container';
@@ -23,6 +24,7 @@ import TableMessage from '#components/TableMessage';
 import {
     createTextColumn,
     createDateColumn,
+    createDateTimeColumn,
     createNumberColumn,
     createActionColumn,
 } from '#components/tableHelpers';
@@ -33,6 +35,8 @@ import { hasNoData } from '#utils/common';
 import {
     CarryOverHouseholdSizeMutation,
     CarryOverHouseholdSizeMutationVariables,
+    CarryOverStatusQuery,
+    CarryOverStatusQueryVariables,
     ExportHouseholdSizeMutation,
     ExportHouseholdSizeMutationVariables,
     HouseholdSizeListQuery,
@@ -49,6 +53,26 @@ const CARRY_OVER_HOUSEHOLD_SIZE = gql`
             ok
             result {
                 id
+            }
+        }
+    }
+`;
+
+const CARRY_OVER_STATUS = gql`
+    query CarryOverStatus($targetYear: Float!) {
+        householdSizeList(
+            filters: { year: $targetYear, status: ALL },
+            ordering: "-createdAt",
+            pageSize: 1,
+        ) {
+            totalCount
+            results {
+                id
+                createdAt
+                createdBy {
+                    id
+                    fullName
+                }
             }
         }
     }
@@ -83,6 +107,12 @@ const HOUSEHOLD_SIZE_LIST = gql`
                 gapFillingMethod
                 gapFillingMethodDisplay
                 referenceDate
+                isActive
+                modifiedAt
+                lastModifiedBy {
+                    id
+                    fullName
+                }
                 country {
                     id
                     iso3
@@ -234,6 +264,22 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                 undefined,
                 'medium-large',
             ),
+            createYesNoColumn<HouseholdSizeFields, string>(
+                'isActive',
+                'Active',
+                (item) => item.isActive,
+            ),
+            createDateTimeColumn<HouseholdSizeFields, string>(
+                'modifiedAt',
+                'Modified At',
+                (item) => item.modifiedAt,
+                { sortable: true },
+            ),
+            createTextColumn<HouseholdSizeFields, string>(
+                'lastModifiedBy',
+                'Modified By',
+                (item) => item.lastModifiedBy?.fullName,
+            ),
             createActionColumn<HouseholdSizeFields, string>(
                 'action',
                 '',
@@ -279,9 +325,21 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
         },
     );
 
-    // NOTE: carry over is always from current year to next year
-    const sourceYear = new Date().getFullYear();
-    const targetYear = sourceYear + 1;
+    const targetYear = new Date().getFullYear();
+    const sourceYear = targetYear - 1;
+
+    const {
+        data: carryOverStatusData,
+        refetch: refetchCarryOverStatus,
+    } = useQuery<CarryOverStatusQuery, CarryOverStatusQueryVariables>(CARRY_OVER_STATUS, {
+        variables: { targetYear },
+    });
+
+    const carryOverDone = (carryOverStatusData?.householdSizeList?.totalCount ?? 0) > 0;
+    const carryOverRecord = carryOverStatusData?.householdSizeList?.results?.[0];
+    const carryOverMessage = carryOverDone
+        ? `Already ran this action for ${targetYear}${carryOverRecord?.createdBy ? ` by ${carryOverRecord.createdBy.fullName}` : ''}${carryOverRecord ? ` on ${new Date(carryOverRecord.createdAt).toLocaleDateString()}` : ''}`
+        : undefined;
 
     const [
         carryOverHouseholdSize,
@@ -305,6 +363,7 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                     });
                     refetchHouseholdSizeList();
                 }
+                refetchCarryOverStatus();
             },
             onError: (errors) => {
                 notify({
@@ -352,16 +411,18 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                 <PageHeader
                     title="AHHS"
                     actions={householdSizePermissions?.add && (
-                        <ConfirmButton
-                            confirmationHeader="Carry Over AHHS"
-                            confirmationMessage={`Are you sure you want to carry over AHHS values from ${sourceYear} to ${targetYear}? This can only be done once.`}
-                            name={undefined}
-                            onConfirm={handleCarryOver}
-                            disabled={carryOverPending}
-                            variant="primary"
-                        >
-                            Carry Over
-                        </ConfirmButton>
+                        <span title={carryOverMessage}>
+                            <ConfirmButton
+                                confirmationHeader="Carry Over AHHS"
+                                confirmationMessage={`Are you sure you want to carry over AHHS values from ${sourceYear} to ${targetYear}? This can only be done once.`}
+                                name={undefined}
+                                onConfirm={handleCarryOver}
+                                disabled={carryOverPending || carryOverDone}
+                                variant="primary"
+                            >
+                                Carry Over
+                            </ConfirmButton>
+                        </span>
                     )}
                 />
                 <Container

@@ -138,6 +138,7 @@ function AffectedFiguresModal(props: AffectedFiguresModalProps) {
     const {
         table,
         pager,
+        exportButton,
     } = useFigureTable({
         filters: variables,
         hiddenColumns,
@@ -154,7 +155,6 @@ function AffectedFiguresModal(props: AffectedFiguresModalProps) {
             heading="Review impact"
             onClose={onClose}
             size="cover"
-            freeHeight
             footer={(
                 <FormActions>
                     <Button
@@ -177,12 +177,17 @@ function AffectedFiguresModal(props: AffectedFiguresModalProps) {
         >
             <div className={styles.form}>
                 {disabled && <Loading absolute />}
-                <p>
-                    {`${affectedFiguresCount} figures use the ${countryName} ${year} household size. Saving changes it from ${currentSize} to ${newSize}.`}
-                </p>
-                <p>
-                    {`Each figure keeps its own household size, so saving won't change these figures. Sort by Household Size to see which use ${currentSize}.`}
-                </p>
+                <NonFieldWarning className={styles.impactNotice}>
+                    <p>
+                        {`${affectedFiguresCount} figures use the ${countryName} ${year} household size. Saving changes it from ${currentSize} to ${newSize}.`}
+                    </p>
+                    <p>
+                        {`Each figure keeps its own household size, so saving won't change these figures. Sort by Household Size to see which use ${currentSize}.`}
+                    </p>
+                </NonFieldWarning>
+                <FormActions>
+                    {exportButton}
+                </FormActions>
                 {/* NOTE: table must stay rendered, it triggers the figure query on mount */}
                 <div className={styles.tableContainer}>
                     <SortContext.Provider value={sortState}>
@@ -428,7 +433,7 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
                     disabled={createLoading}
                 />
                 {isDefined(affectedFiguresCount) && (
-                    <NonFieldWarning>
+                    <NonFieldWarning className={styles.impactNotice}>
                         {noAffectedFigures
                             ? 'No figures affected.'
                             : `${affectedFiguresCount} figures use ${householdSize.country.name} ${householdSize.year}. You'll review the impact before saving.`}
