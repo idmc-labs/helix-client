@@ -1,0 +1,23 @@
+.form {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+    gap: var(--spacing-medium);
+}
+
+.impact-notice {
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--color-warning) 15%, var(--color-foreground));
+    padding: var(--spacing-small) var(--spacing-medium);
+    color: color-mix(in srgb, var(--color-warning) 50%, var(--color-text));
+
+    p {
+        margin: 0;
+    }
+}
+
+.table-container {
+    position: relative;
+    flex-grow: 1;
+    overflow-x: auto;
+}

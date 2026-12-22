@@ -11,9 +11,11 @@ import {
     Pager,
     SortContext,
     Table,
+    createYesNoColumn,
 } from '@togglecorp/toggle-ui';
 
 import Container from '#components/Container';
+import DomainContext from '#components/DomainContext';
 import Loading from '#components/Loading';
 import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
 import NotificationContext from '#components/NotificationContext';
@@ -22,19 +24,59 @@ import TableMessage from '#components/TableMessage';
 import {
     createTextColumn,
     createDateColumn,
+    createDateTimeColumn,
     createNumberColumn,
+    createActionColumn,
 } from '#components/tableHelpers';
 import useFilterState from '#hooks/useFilterState';
+import useModalState from '#hooks/useModalState';
 import { PurgeNull } from '#types';
 import { hasNoData } from '#utils/common';
 import {
+    CarryOverHouseholdSizeMutation,
+    CarryOverHouseholdSizeMutationVariables,
+    CarryOverStatusQuery,
+    CarryOverStatusQueryVariables,
     ExportHouseholdSizeMutation,
     ExportHouseholdSizeMutationVariables,
     HouseholdSizeListQuery,
     HouseholdSizeListQueryVariables,
 } from '#generated/types';
 import HouseholdSizeRecordsFilter from './HouseholdSizeRecordsFilter';
+import HouseholdSizeForm from './HouseholdSizeForm';
 import styles from './styles.module.css';
+
+const CARRY_OVER_HOUSEHOLD_SIZE = gql`
+    mutation CarryOverHouseholdSize($targetYear: Int!) {
+        carryOverHouseholdSize(targetYear: $targetYear) {
+            errors
+            ok
+            result {
+                id
+            }
+        }
+    }
+`;
+
+const CARRY_OVER_STATUS = gql`
+    query CarryOverStatus($targetYear: Float!) {
+        householdSizeList(
+            filters: { year: $targetYear, status: ALL },
+            ordering: "-createdAt",
+            pageSize: 1,
+        ) {
+            totalCount
+            results {
+                id
+                createdAt
+                createdBy {
+                    id
+                    fullName
+                }
+            }
+        }
+    }
+`;
 
 const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
 
@@ -60,10 +102,17 @@ const HOUSEHOLD_SIZE_LIST = gql`
                 year
                 source
                 sourceLink
+                dataSourceCategory
                 notes
                 gapFillingMethod
                 gapFillingMethodDisplay
                 referenceDate
+                isActive
+                modifiedAt
+                lastModifiedBy {
+                    id
+                    fullName
+                }
                 country {
                     id
                     iso3
@@ -114,7 +163,7 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
         rawPageSize,
         setPageSize,
     } = useFilterState<PurgeNull<NonNullable<HouseholdSizeListQueryVariables['filters']>>>({
-        filter: {},
+        filter: { status: 'ACTIVE' },
         ordering: {
             name: 'year',
             direction: 'dsc',
@@ -146,12 +195,28 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
         data: householdSizeListData = previousData,
         loading: householdSizeDataLoading,
         error: householdSizeFetchError,
+        refetch: refetchHouseholdSizeList,
     } = useQuery<HouseholdSizeListQuery, HouseholdSizeListQueryVariables>(HOUSEHOLD_SIZE_LIST, {
         variables: householdSizeListVariables,
     });
 
     const totalHouseholdSizeCount = householdSizeListData?.householdSizeList?.totalCount ?? 0;
     const householdSizeRecords = householdSizeListData?.householdSizeList?.results;
+
+    const { user } = useContext(DomainContext);
+    const householdSizePermissions = user?.permissions?.householdsize;
+
+    const [
+        shouldShowEditModal,
+        editableHouseholdSizeId,
+        showEditModal,
+        hideEditModal,
+    ] = useModalState();
+
+    const editableHouseholdSize = useMemo(
+        () => householdSizeRecords?.find((item) => item.id === editableHouseholdSizeId),
+        [householdSizeRecords, editableHouseholdSizeId],
+    );
 
     const columns = useMemo(
         () => ([
@@ -197,10 +262,37 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                 'Notes',
                 (item) => item.notes,
                 undefined,
-                'large',
+                'medium-large',
+            ),
+            createYesNoColumn<HouseholdSizeFields, string>(
+                'isActive',
+                'Active',
+                (item) => item.isActive,
+            ),
+            createDateTimeColumn<HouseholdSizeFields, string>(
+                'modifiedAt',
+                'Modified At',
+                (item) => item.modifiedAt,
+                { sortable: true },
+            ),
+            createTextColumn<HouseholdSizeFields, string>(
+                'lastModifiedBy',
+                'Modified By',
+                (item) => item.lastModifiedBy?.fullName,
+            ),
+            createActionColumn<HouseholdSizeFields, string>(
+                'action',
+                '',
+                (item) => ({
+                    id: item.id,
+                    onEdit: householdSizePermissions?.add ? showEditModal : undefined,
+                    onDelete: undefined,
+                }),
+                undefined,
+                'small',
             ),
         ]),
-        [],
+        [householdSizePermissions, showEditModal],
     );
     const [
         exportHouseholdSizes,
@@ -233,6 +325,72 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
         },
     );
 
+    const targetYear = new Date().getFullYear();
+    const sourceYear = targetYear - 1;
+
+    const {
+        data: carryOverStatusData,
+        refetch: refetchCarryOverStatus,
+    } = useQuery<CarryOverStatusQuery, CarryOverStatusQueryVariables>(CARRY_OVER_STATUS, {
+        variables: { targetYear },
+    });
+
+    const carryOverDone = (carryOverStatusData?.householdSizeList?.totalCount ?? 0) > 0;
+    const carryOverRecord = carryOverStatusData?.householdSizeList?.results?.[0];
+    const carryOverMessage = carryOverDone
+        ? `Already ran this action for ${targetYear}${carryOverRecord?.createdBy ? ` by ${carryOverRecord.createdBy.fullName}` : ''}${carryOverRecord ? ` on ${new Date(carryOverRecord.createdAt).toLocaleDateString()}` : ''}`
+        : undefined;
+
+    const [
+        carryOverHouseholdSize,
+        { loading: carryOverPending },
+    ] = useMutation<CarryOverHouseholdSizeMutation, CarryOverHouseholdSizeMutationVariables>(
+        CARRY_OVER_HOUSEHOLD_SIZE,
+        {
+            onCompleted: (response) => {
+                const { carryOverHouseholdSize: carryOverResponse } = response;
+                if (!carryOverResponse) {
+                    return;
+                }
+                const { errors, ok, result } = carryOverResponse;
+                if (errors) {
+                    notifyGQLError(errors);
+                }
+                if (ok) {
+                    notify({
+                        children: `${result?.length ?? 0} AHHS values carried over successfully!`,
+                        variant: 'success',
+                    });
+                    refetchHouseholdSizeList();
+                }
+                refetchCarryOverStatus();
+            },
+            onError: (errors) => {
+                notify({
+                    children: errors.message,
+                    variant: 'error',
+                });
+            },
+        },
+    );
+
+    const handleCarryOver = useCallback(
+        () => {
+            carryOverHouseholdSize({
+                variables: { targetYear },
+            });
+        },
+        [carryOverHouseholdSize, targetYear],
+    );
+
+    const handleEditSave = useCallback(
+        () => {
+            refetchHouseholdSizeList();
+            hideEditModal();
+        },
+        [refetchHouseholdSizeList, hideEditModal],
+    );
+
     const handleExportTableData = useCallback(
         () => {
             exportHouseholdSizes({
@@ -252,6 +410,20 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
             <div className={styles.mainContent}>
                 <PageHeader
                     title="AHHS"
+                    actions={householdSizePermissions?.add && (
+                        <span title={carryOverMessage}>
+                            <ConfirmButton
+                                confirmationHeader="Carry Over AHHS"
+                                confirmationMessage={`Are you sure you want to carry over AHHS values from ${sourceYear} to ${targetYear}? This can only be done once.`}
+                                name={undefined}
+                                onConfirm={handleCarryOver}
+                                disabled={carryOverPending || carryOverDone}
+                                variant="primary"
+                            >
+                                Carry Over
+                            </ConfirmButton>
+                        </span>
+                    )}
                 />
                 <Container
                     compactContent
@@ -310,6 +482,13 @@ function AverageHouseholdSize(props: AverageHouseholdSizeProps) {
                     )}
                 </Container>
             </div>
+            {shouldShowEditModal && editableHouseholdSize && (
+                <HouseholdSizeForm
+                    householdSize={editableHouseholdSize}
+                    onFormCancel={hideEditModal}
+                    onFormSave={handleEditSave}
+                />
+            )}
         </div>
     );
 }
