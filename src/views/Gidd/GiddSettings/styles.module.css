@@ -1,13 +1,24 @@
+.gidd-settings {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-large);
+
+    .year {
+        display: flex;
+        align-items: baseline;
+        gap: var(--spacing-small);
+        white-space: nowrap;
+        color: var(--color-text-label);
+
+        strong {
+            color: var(--color-text);
+        }
+    }
+}
+
 .form {
     display: flex;
     position: relative;
     flex-direction: column;
     gap: var(--spacing-medium);
-
-    .form-buttons{
-        display: flex;
-        flex-direction: row;
-        justify-content: flex-end;
-        gap: var(--spacing-medium);
-    }
 }

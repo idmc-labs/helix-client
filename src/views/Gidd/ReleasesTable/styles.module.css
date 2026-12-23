@@ -1,0 +1,83 @@
+.container {
+    flex: 1;
+}
+
+.content {
+    display: flex;
+    position: relative;
+    flex-direction: column;
+
+    .table {
+        width: 100%;
+        overflow-x: auto;
+    }
+}
+
+.release-name {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+    font-weight: var(--font-weight-bold);
+
+    /* NOTE: overrides toggle-ui Chip spacing to make a compact pill */
+    .live-chip {
+        --inner-spacing: 0;
+        border-radius: 1em;
+        padding: 2px var(--spacing-small);
+        line-height: 1.4;
+        font-size: var(--font-size-extra-small);
+    }
+}
+
+.run-table {
+    width: 100%;
+    overflow-x: auto;
+}
+
+.run-result {
+    font-weight: var(--font-weight-bold);
+}
+
+.failed-run {
+    color: var(--color-danger);
+}
+
+.release-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+
+    .published-icon {
+        color: var(--color-success);
+    }
+
+    .draft-icon {
+        color: var(--color-text-label);
+        font-size: var(--font-size-extra-small);
+    }
+}
+
+.publish-message {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-medium);
+
+    p {
+        margin: 0;
+    }
+
+    .info {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--spacing-small);
+
+        svg {
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+    }
+
+    .note {
+        margin-top: var(--spacing-small);
+    }
+}

@@ -1,25 +1,51 @@
 import React, { useMemo } from 'react';
 import { gql, useQuery } from '@apollo/client';
+import { _cs } from '@togglecorp/fujs';
 import {
+    Table,
     Pager,
+    SortContext,
 } from '@togglecorp/toggle-ui';
+import {
+    IoCheckmarkCircle,
+    IoCloseCircle,
+    IoEllipse,
+} from 'react-icons/io5';
 
-import Message from '#components/Message';
+import Container from '#components/Container';
+import Loading from '#components/Loading';
+import TableMessage from '#components/TableMessage';
+import {
+    createTextColumn,
+    createDateTimeColumn,
+} from '#components/tableHelpers';
+import {
+    diff,
+    formatElapsedTime,
+} from '#utils/common';
+import useFilterState from '#hooks/useFilterState';
+import { PurgeNull } from '#types';
 import {
     StatusLogsQuery,
     StatusLogsQueryVariables,
 } from '#generated/types';
 
-import useFilterState from '#hooks/useFilterState';
-import Loading from '#components/Loading';
-import Container from '#components/Container';
-
-import StatusLogItem from './StatusLogItem';
 import styles from './styles.module.css';
 
+// NOTE: exporting so that publishing can refetch the logs
 export const STATUS_LOGS = gql`
-    query StatusLogs($ordering: String, $page: Int, $pageSize: Int) {
-        giddLogs(pageSize: $pageSize, page: $page, ordering: $ordering) {
+    query StatusLogs(
+        $ordering: String,
+        $page: Int,
+        $pageSize: Int,
+        $filters: GiddStatusLogFilterDataInputType,
+    ) {
+        giddLogs(
+            pageSize: $pageSize,
+            page: $page,
+            ordering: $ordering,
+            filters: $filters,
+        ) {
             totalCount
             results {
                 id
@@ -31,10 +57,43 @@ export const STATUS_LOGS = gql`
                     id
                     fullName
                 }
+                release {
+                    id
+                    name
+                    version
+                }
             }
         }
     }
 `;
+
+type StatusLogFields = NonNullable<NonNullable<StatusLogsQuery['giddLogs']>['results']>[number];
+type StatusLogFilters = NonNullable<StatusLogsQueryVariables['filters']>;
+
+const keySelector = (item: StatusLogFields) => item.id;
+
+interface LogStatusProps {
+    status: StatusLogFields['status'];
+    statusDisplay: string | null | undefined;
+}
+
+function LogStatus(props: LogStatusProps) {
+    const { status, statusDisplay } = props;
+    let icon;
+    if (status === 'SUCCESS') {
+        icon = <IoCheckmarkCircle className={styles.successIcon} />;
+    } else if (status === 'FAILED') {
+        icon = <IoCloseCircle className={styles.failedIcon} />;
+    } else {
+        icon = <IoEllipse className={styles.pendingIcon} />;
+    }
+    return (
+        <div className={styles.logStatus}>
+            {icon}
+            {statusDisplay}
+        </div>
+    );
+}
 
 interface StatusLogsProps {
     className?: string;
@@ -48,57 +107,132 @@ function StatusLogs(props: StatusLogsProps) {
         rawPage,
         setPage,
 
+        ordering,
+        sortState,
+
         rawPageSize,
         pageSize,
-    } = useFilterState({
+        setPageSize,
+    } = useFilterState<PurgeNull<StatusLogFilters>>({
         filter: {},
+        ordering: {
+            name: 'triggered_at',
+            direction: 'dsc',
+        },
     });
 
     const statusLogVariables = useMemo(
         (): StatusLogsQueryVariables => ({
-            ordering: '-triggered_at',
+            ordering,
             page,
             pageSize,
         }),
-        [page, pageSize],
+        [ordering, page, pageSize],
     );
 
     const {
-        data: statusLogData,
+        previousData,
+        data: statusLogData = previousData,
         loading: statusLogDataLoading,
-    } = useQuery<StatusLogsQuery>(STATUS_LOGS, { variables: statusLogVariables });
+        error: statusLogDataError,
+    } = useQuery<StatusLogsQuery, StatusLogsQueryVariables>(
+        STATUS_LOGS,
+        { variables: statusLogVariables },
+    );
 
     const statusLogs = statusLogData?.giddLogs?.results;
     const totalStatusLogsCount = statusLogData?.giddLogs?.totalCount ?? 0;
 
+    const columns = useMemo(
+        () => ([
+            createTextColumn<StatusLogFields, string>(
+                'release',
+                'Release',
+                (item) => item.release?.name,
+                undefined,
+                'large',
+            ),
+            {
+                ...createTextColumn<StatusLogFields, string>(
+                    'status',
+                    'Status',
+                    (item) => item.statusDisplay,
+                    undefined,
+                    'small',
+                ),
+                cellRenderer: LogStatus,
+                cellRendererParams: (_: string, item: StatusLogFields): LogStatusProps => ({
+                    status: item.status,
+                    statusDisplay: item.statusDisplay,
+                }),
+            },
+            createTextColumn<StatusLogFields, string>(
+                'triggered_by',
+                'Triggered by',
+                (item) => item.triggeredBy?.fullName,
+            ),
+            createDateTimeColumn<StatusLogFields, string>(
+                'triggered_at',
+                'Triggered at',
+                (item) => item.triggeredAt,
+                { sortable: true },
+            ),
+            createDateTimeColumn<StatusLogFields, string>(
+                'completed_at',
+                'Completed at',
+                (item) => item.completedAt,
+            ),
+            createTextColumn<StatusLogFields, string>(
+                'duration',
+                'Duration',
+                (item) => (item.completedAt
+                    ? formatElapsedTime(diff(item.completedAt, item.triggeredAt))
+                    : undefined),
+                undefined,
+                'small',
+            ),
+        ]),
+        [],
+    );
+
     return (
         <Container
-            className={className}
-            heading="Status Logs"
-            contentClassName={styles.exportsContent}
-        >
-            {statusLogDataLoading && <Loading absolute />}
-            {statusLogs?.map((item) => (
-                <StatusLogItem
-                    key={item.id}
-                    triggeredDate={item.triggeredAt}
-                    completedDate={item.completedAt}
-                    status={item.status}
-                    triggeredBy={item.triggeredBy}
-                />
-            ))}
-            {!statusLogDataLoading && totalStatusLogsCount <= 0 && (
-                <Message
-                    message="No status logs found."
+            compactContent
+            className={_cs(className, styles.container)}
+            contentClassName={styles.content}
+            heading="Activity"
+            footerContent={(
+                <Pager
+                    activePage={rawPage}
+                    itemsCount={totalStatusLogsCount}
+                    maxItemsPerPage={rawPageSize}
+                    onActivePageChange={setPage}
+                    onItemsPerPageChange={setPageSize}
                 />
             )}
-            <Pager
-                activePage={rawPage}
-                itemsCount={totalStatusLogsCount}
-                maxItemsPerPage={rawPageSize}
-                onActivePageChange={setPage}
-                itemsPerPageControlHidden
-            />
+        >
+            {statusLogDataLoading && <Loading absolute />}
+            {totalStatusLogsCount > 0 && (
+                <SortContext.Provider value={sortState}>
+                    <Table
+                        className={styles.table}
+                        data={statusLogs}
+                        keySelector={keySelector}
+                        columns={columns}
+                        resizableColumn
+                        fixedColumnWidth
+                    />
+                </SortContext.Provider>
+            )}
+            {!statusLogDataLoading && (
+                <TableMessage
+                    errored={!!statusLogDataError}
+                    filtered={false}
+                    totalItems={totalStatusLogsCount}
+                    emptyMessage="No activity found"
+                    errorMessage="Could not fetch activity"
+                />
+            )}
         </Container>
     );
 }

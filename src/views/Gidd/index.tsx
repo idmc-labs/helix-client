@@ -1,17 +1,27 @@
-import React, { useContext, useEffect, useCallback } from 'react';
-import { ConfirmButton } from '@togglecorp/toggle-ui';
+import React, {
+    useContext,
+    useEffect,
+    useCallback,
+    useState,
+} from 'react';
+import {
+    Tabs,
+    TabList,
+    Tab,
+    TabPanel,
+} from '@togglecorp/toggle-ui';
 import { getOperationName } from 'apollo-link';
 import { _cs, isDefined } from '@togglecorp/fujs';
 import {
     gql,
-    useLazyQuery,
+    useQuery,
     useMutation,
 } from '@apollo/client';
 
 import ReportsTable from '#components/tables/ReportsTable';
 import PageHeader from '#components/PageHeader';
+import Container from '#components/Container';
 import NotificationContext from '#components/NotificationContext';
-import DomainContext from '#components/DomainContext';
 import {
     UpdateDataMutation,
     UpdateDataMutationVariables,
@@ -21,6 +31,7 @@ import {
 
 import GiddSettings from './GiddSettings';
 import StatusLogs, { STATUS_LOGS } from './StatusLogs';
+import ReleasesTable, { GIDD_RELEASE_RUNS } from './ReleasesTable';
 import styles from './styles.module.css';
 
 // NOTE: exporting this so that other requests can refetch this request
@@ -46,8 +57,8 @@ const statusLogsQueryName = getOperationName(STATUS_LOGS);
 const pendingStatusLogsQueryName = getOperationName(PENDING_STATUS_LOGS);
 
 const UPDATE_DATA = gql`
-    mutation UpdateData {
-        giddUpdateData {
+    mutation UpdateData($releaseId: ID!) {
+        giddUpdateData(releaseId: $releaseId) {
             ok
             errors
             result {
@@ -65,6 +76,8 @@ const UPDATE_DATA = gql`
     }
 `;
 
+type GiddTab = 'release' | 'reports' | 'activity';
+
 interface GiddProps {
     className?: string;
 }
@@ -77,18 +90,15 @@ function Gidd(props: GiddProps) {
         notifyGQLError,
     } = useContext(NotificationContext);
 
-    const { user } = useContext(DomainContext);
-    const giddPermission = user?.permissions?.gidd;
+    const [activeTab, setActiveTab] = useState<GiddTab | undefined>('release');
 
-    const [
-        start,
-        {
-            previousData,
-            data = previousData,
-            stopPolling,
-        },
-    ] = useLazyQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
-        pollInterval: 5_000,
+    const {
+        previousData,
+        data = previousData,
+        refetch: refetchPendingLogs,
+        startPolling,
+        stopPolling,
+    } = useQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
         // NOTE: onCompleted is only called once if the following option is not set
         // https://github.com/apollographql/apollo-client/issues/5531
         notifyOnNetworkStatusChange: true,
@@ -102,18 +112,19 @@ function Gidd(props: GiddProps) {
 
     const allCompleted = noLog || (isDefined(lastLog) && (lastLog.status === 'SUCCESS' || lastLog.status === 'FAILED'));
 
-    // NOTE: initially fetch query then continue polling until the count is zero
-    // This request can be fetched by other requests which will start the
-    // polling as well
+    // NOTE: poll while a run is in progress. A publish refetches this query,
+    // which turns allCompleted false and starts polling again.
+    // Polling is controlled explicitly as re-calling a lazy query's execute
+    // function does not restart polling after stopPolling in apollo 3.5
     useEffect(
         () => {
-            if (!allCompleted) {
-                start();
-            } else if (stopPolling) {
+            if (allCompleted) {
                 stopPolling();
+            } else {
+                startPolling(5_000);
             }
         },
-        [allCompleted, start, stopPolling],
+        [allCompleted, startPolling, stopPolling],
     );
 
     const [
@@ -122,7 +133,11 @@ function Gidd(props: GiddProps) {
     ] = useMutation<UpdateDataMutation, UpdateDataMutationVariables>(
         UPDATE_DATA,
         {
-            refetchQueries: [statusLogsQueryName, pendingStatusLogsQueryName].filter(isDefined),
+            refetchQueries: [
+                statusLogsQueryName,
+                pendingStatusLogsQueryName,
+                getOperationName(GIDD_RELEASE_RUNS),
+            ].filter(isDefined),
             onCompleted: (response) => {
                 const { giddUpdateData: giddUpdateDataRes } = response;
                 if (!giddUpdateDataRes) {
@@ -148,48 +163,88 @@ function Gidd(props: GiddProps) {
         },
     );
 
-    const handleTrigger = useCallback(
-        () => {
-            updateData();
+    const handlePublish = useCallback(
+        (releaseId: string) => {
+            updateData({ variables: { releaseId } });
         }, [updateData],
     );
 
     return (
-        <div className={_cs(styles.gidd, className)}>
-            <div className={styles.mainContent}>
-                <PageHeader
-                    title="GIDD"
-                    actions={giddPermission?.update_gidd_data && (
-                        <ConfirmButton
-                            name=""
-                            disabled={createLoading || !allCompleted}
-                            onConfirm={handleTrigger}
-                            variant="primary"
-                        >
-                            {!allCompleted ? 'Updating GIDD' : 'Update GIDD'}
-                        </ConfirmButton>
-                    )}
-                />
-                <ReportsTable
-                    title="GIDD Reports"
-                    className={styles.largeContainer}
-                    isGiddReport
-                />
-                <ReportsTable
-                    title="Reports with Public Figure Analysis"
-                    className={styles.largeContainer}
-                    isPfaVisibleInGidd
-                />
-            </div>
-            <div className={styles.sideContent}>
-                <div className={styles.stickyContainer}>
-                    <GiddSettings />
-                    <StatusLogs
-                        className={styles.largeContainer}
+        <Tabs
+            value={activeTab}
+            onChange={setActiveTab}
+        >
+            <div className={_cs(styles.gidd, className)}>
+                <div className={styles.navContent}>
+                    <Container
+                        heading="Sections"
+                        className={styles.sectionsContainer}
+                        contentClassName={styles.sectionsContent}
+                    >
+                        <TabList className={styles.tabList}>
+                            <Tab
+                                name="release"
+                                className={_cs(styles.tab, activeTab === 'release' && styles.active)}
+                            >
+                                Releases
+                            </Tab>
+                            <Tab
+                                name="reports"
+                                className={_cs(styles.tab, activeTab === 'reports' && styles.active)}
+                            >
+                                Reports
+                            </Tab>
+                            <Tab
+                                name="activity"
+                                className={_cs(styles.tab, activeTab === 'activity' && styles.active)}
+                            >
+                                Activity
+                            </Tab>
+                        </TabList>
+                    </Container>
+                </div>
+                <div className={styles.mainContent}>
+                    <PageHeader
+                        title="GIDD"
+                        actions={activeTab === 'release' && <GiddSettings />}
                     />
+                    <TabPanel
+                        name="release"
+                        className={styles.tabPanel}
+                    >
+                        <ReleasesTable
+                            className={styles.largeContainer}
+                            onPublish={handlePublish}
+                            onReleaseSave={refetchPendingLogs}
+                            publishDisabled={createLoading || !allCompleted}
+                        />
+                    </TabPanel>
+                    <TabPanel
+                        name="reports"
+                        className={styles.tabPanel}
+                    >
+                        <ReportsTable
+                            title="GIDD Reports"
+                            className={styles.largeContainer}
+                            isGiddReport
+                        />
+                        <ReportsTable
+                            title="Reports with Public Figure Analysis"
+                            className={styles.largeContainer}
+                            isPfaVisibleInGidd
+                        />
+                    </TabPanel>
+                    <TabPanel
+                        name="activity"
+                        className={styles.tabPanel}
+                    >
+                        <StatusLogs
+                            className={styles.largeContainer}
+                        />
+                    </TabPanel>
                 </div>
             </div>
-        </div>
+        </Tabs>
     );
 }
 
