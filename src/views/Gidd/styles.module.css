@@ -7,14 +7,6 @@
         min-height: 400px;
     }
 
-    .sticky-container {
-        display: flex;
-        position: sticky;
-        top: var(--spacing-large);
-        flex-direction: column;
-        gap: var(--spacing-large);
-    }
-
     .nav-content {
         flex-shrink: 0;
         width: 180px;
@@ -60,14 +52,6 @@
         flex-direction: column;
         flex-grow: 1;
         overflow-x: auto;
-        gap: var(--spacing-large);
-    }
-
-    .side-content {
-        display: flex;
-        flex-direction: column;
-        flex-shrink: 0;
-        width: 320px;
         gap: var(--spacing-large);
     }
 }

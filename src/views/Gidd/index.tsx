@@ -76,7 +76,7 @@ const UPDATE_DATA = gql`
     }
 `;
 
-type GiddTab = 'release' | 'reports' | 'status-log';
+type GiddTab = 'release' | 'reports' | 'activity';
 
 interface GiddProps {
     className?: string;
@@ -95,6 +95,7 @@ function Gidd(props: GiddProps) {
     const {
         previousData,
         data = previousData,
+        refetch: refetchPendingLogs,
         startPolling,
         stopPolling,
     } = useQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
@@ -194,10 +195,10 @@ function Gidd(props: GiddProps) {
                                 Reports
                             </Tab>
                             <Tab
-                                name="status-log"
-                                className={_cs(styles.tab, activeTab === 'status-log' && styles.active)}
+                                name="activity"
+                                className={_cs(styles.tab, activeTab === 'activity' && styles.active)}
                             >
-                                Status Logs
+                                Activity
                             </Tab>
                         </TabList>
                     </Container>
@@ -205,6 +206,7 @@ function Gidd(props: GiddProps) {
                 <div className={styles.mainContent}>
                     <PageHeader
                         title="GIDD"
+                        actions={activeTab === 'release' && <GiddSettings />}
                     />
                     <TabPanel
                         name="release"
@@ -213,6 +215,7 @@ function Gidd(props: GiddProps) {
                         <ReleasesTable
                             className={styles.largeContainer}
                             onPublish={handlePublish}
+                            onReleaseSave={refetchPendingLogs}
                             publishDisabled={createLoading || !allCompleted}
                         />
                     </TabPanel>
@@ -232,18 +235,13 @@ function Gidd(props: GiddProps) {
                         />
                     </TabPanel>
                     <TabPanel
-                        name="status-log"
+                        name="activity"
                         className={styles.tabPanel}
                     >
                         <StatusLogs
                             className={styles.largeContainer}
                         />
                     </TabPanel>
-                </div>
-                <div className={styles.sideContent}>
-                    <div className={styles.stickyContainer}>
-                        <GiddSettings />
-                    </div>
                 </div>
             </div>
         </Tabs>

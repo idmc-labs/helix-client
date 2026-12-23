@@ -6,11 +6,15 @@ import {
     Pager,
     SortContext,
 } from '@togglecorp/toggle-ui';
+import {
+    IoCheckmarkCircle,
+    IoCloseCircle,
+    IoEllipse,
+} from 'react-icons/io5';
 
 import Container from '#components/Container';
 import Loading from '#components/Loading';
 import TableMessage from '#components/TableMessage';
-import { formatDateTimeLong } from '#components/DateTime';
 import {
     createTextColumn,
     createDateTimeColumn,
@@ -18,7 +22,6 @@ import {
 import {
     diff,
     formatElapsedTime,
-    hasNoData,
 } from '#utils/common';
 import useFilterState from '#hooks/useFilterState';
 import { PurgeNull } from '#types';
@@ -27,7 +30,6 @@ import {
     StatusLogsQueryVariables,
 } from '#generated/types';
 
-import StatusLogFilter from './StatusLogFilter';
 import styles from './styles.module.css';
 
 // NOTE: exporting so that publishing can refetch the logs
@@ -70,6 +72,29 @@ type StatusLogFilters = NonNullable<StatusLogsQueryVariables['filters']>;
 
 const keySelector = (item: StatusLogFields) => item.id;
 
+interface LogStatusProps {
+    status: StatusLogFields['status'];
+    statusDisplay: string | null | undefined;
+}
+
+function LogStatus(props: LogStatusProps) {
+    const { status, statusDisplay } = props;
+    let icon;
+    if (status === 'SUCCESS') {
+        icon = <IoCheckmarkCircle className={styles.successIcon} />;
+    } else if (status === 'FAILED') {
+        icon = <IoCloseCircle className={styles.failedIcon} />;
+    } else {
+        icon = <IoEllipse className={styles.pendingIcon} />;
+    }
+    return (
+        <div className={styles.logStatus}>
+            {icon}
+            {statusDisplay}
+        </div>
+    );
+}
+
 interface StatusLogsProps {
     className?: string;
 }
@@ -84,11 +109,6 @@ function StatusLogs(props: StatusLogsProps) {
 
         ordering,
         sortState,
-
-        rawFilter,
-        initialFilter,
-        filter,
-        setFilter,
 
         rawPageSize,
         pageSize,
@@ -106,9 +126,8 @@ function StatusLogs(props: StatusLogsProps) {
             ordering,
             page,
             pageSize,
-            filters: filter,
         }),
-        [ordering, page, pageSize, filter],
+        [ordering, page, pageSize],
     );
 
     const {
@@ -133,13 +152,20 @@ function StatusLogs(props: StatusLogsProps) {
                 undefined,
                 'large',
             ),
-            createTextColumn<StatusLogFields, string>(
-                'status',
-                'Status',
-                (item) => item.statusDisplay,
-                undefined,
-                'small',
-            ),
+            {
+                ...createTextColumn<StatusLogFields, string>(
+                    'status',
+                    'Status',
+                    (item) => item.statusDisplay,
+                    undefined,
+                    'small',
+                ),
+                cellRenderer: LogStatus,
+                cellRendererParams: (_: string, item: StatusLogFields): LogStatusProps => ({
+                    status: item.status,
+                    statusDisplay: item.statusDisplay,
+                }),
+            },
             createTextColumn<StatusLogFields, string>(
                 'triggered_by',
                 'Triggered by',
@@ -151,18 +177,19 @@ function StatusLogs(props: StatusLogsProps) {
                 (item) => item.triggeredAt,
                 { sortable: true },
             ),
-            createTextColumn<StatusLogFields, string>(
+            createDateTimeColumn<StatusLogFields, string>(
                 'completed_at',
                 'Completed at',
-                (item) => {
-                    if (!item.completedAt) {
-                        return undefined;
-                    }
-                    const took = formatElapsedTime(diff(item.completedAt, item.triggeredAt));
-                    return `${formatDateTimeLong(item.completedAt)} · took ${took}`;
-                },
+                (item) => item.completedAt,
+            ),
+            createTextColumn<StatusLogFields, string>(
+                'duration',
+                'Duration',
+                (item) => (item.completedAt
+                    ? formatElapsedTime(diff(item.completedAt, item.triggeredAt))
+                    : undefined),
                 undefined,
-                'large',
+                'small',
             ),
         ]),
         [],
@@ -173,14 +200,7 @@ function StatusLogs(props: StatusLogsProps) {
             compactContent
             className={_cs(className, styles.container)}
             contentClassName={styles.content}
-            heading="Status Logs"
-            description={(
-                <StatusLogFilter
-                    currentFilter={rawFilter}
-                    initialFilter={initialFilter}
-                    onFilterChange={setFilter}
-                />
-            )}
+            heading="Activity"
             footerContent={(
                 <Pager
                     activePage={rawPage}
@@ -207,11 +227,10 @@ function StatusLogs(props: StatusLogsProps) {
             {!statusLogDataLoading && (
                 <TableMessage
                     errored={!!statusLogDataError}
-                    filtered={!hasNoData(filter)}
+                    filtered={false}
                     totalItems={totalStatusLogsCount}
-                    emptyMessage="No status logs found"
-                    emptyMessageWithFilters="No status logs found with applied filters"
-                    errorMessage="Could not fetch status logs"
+                    emptyMessage="No activity found"
+                    errorMessage="Could not fetch activity"
                 />
             )}
         </Container>

@@ -13,19 +13,47 @@
     }
 }
 
-/* NOTE: the cell values have a line break */
-.multiline-cell > div {
-    white-space: pre;
+.release-name {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+    font-weight: var(--font-weight-bold);
+
+    /* NOTE: overrides toggle-ui Chip spacing to make a compact pill */
+    .live-chip {
+        --inner-spacing: 0;
+        border-radius: 1em;
+        padding: 2px var(--spacing-small);
+        line-height: 1.4;
+        font-size: var(--font-size-extra-small);
+    }
 }
 
-/* NOTE: only the second line, the time left to edit, is small and dim */
-.status-cell > div {
-    color: var(--color-text-label);
-    font-size: var(--font-size-small);
+.run-table {
+    width: 100%;
+    overflow-x: auto;
+}
 
-    &::first-line {
-        color: var(--color-text);
-        font-size: var(--font-size-medium);
+.run-result {
+    font-weight: var(--font-weight-bold);
+}
+
+.failed-run {
+    color: var(--color-danger);
+}
+
+.release-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+
+    .published-icon {
+        color: var(--color-success);
+    }
+
+    .draft-icon {
+        color: var(--color-text-label);
+        font-size: var(--font-size-extra-small);
     }
 }
 

@@ -270,11 +270,6 @@ const routeSettings = {
             className: styles.view,
         },
         visibility: 'is-authenticated',
-        checkPermissions: (permissions) => (
-            permissions.gidd?.update_gidd_data
-            || permissions.gidd?.manage_release
-            || permissions.gidd?.update_release_meta_data
-        ),
         category: 'reporting',
     }),
     admin: wrap({
