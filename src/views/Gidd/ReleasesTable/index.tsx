@@ -646,10 +646,11 @@ function ReleasesTable(props: ReleasesTableProps) {
                                             <p className={styles.info}>
                                                 <IoInformationCircleOutline />
                                                 <span>
-                                                    For one week after that first successful
-                                                    run you can edit and republish this
-                                                    release. After that it becomes read-only,
-                                                    and new figures need a new release.
+                                                    You can republish this release for one
+                                                    week after its first successful run.
+                                                    After that, new figures need a new
+                                                    release. You can edit its details for
+                                                    as long as it stays live.
                                                 </span>
                                             </p>
                                             <p className={styles.note}>

@@ -21,6 +21,7 @@ export interface Props {
 const deletedEventName = '[deleted event]';
 const deletedFigureName = '[deleted figure]';
 const deletedEntryName = '[deleted entry]';
+const deletedReleaseName = '[deleted release]';
 
 function NotificationContent(props: Props) {
     const {
@@ -32,6 +33,7 @@ function NotificationContent(props: Props) {
         event,
         entry,
         reviewComment,
+        statusLog,
     } = notification;
 
     const eventLink = (
@@ -84,6 +86,21 @@ function NotificationContent(props: Props) {
         ) : (
             <span className={styles.dudLink}>
                 {deletedFigureName}
+            </span>
+        )
+    );
+
+    const releaseLink = (
+        statusLog?.release ? (
+            <SmartLink
+                route={route.gidd}
+                attrs={{}}
+            >
+                {statusLog.release.name}
+            </SmartLink>
+        ) : (
+            <span className={styles.dudLink}>
+                {deletedReleaseName}
             </span>
         )
     );
@@ -231,6 +248,21 @@ function NotificationContent(props: Props) {
             <div className={styles.notification}>
                 {/* eslint-disable-next-line react/jsx-one-expression-per-line */}
                 &quot;Included in Triangulation&quot; changed in the event {eventLink}
+            </div>
+        );
+    }
+
+    if (notification.type === 'GIDD_DATA_UPDATE') {
+        let action = 'started';
+        if (statusLog?.status === 'SUCCESS') {
+            action = 'succeeded';
+        } else if (statusLog?.status === 'FAILED') {
+            action = 'failed';
+        }
+        return (
+            <div className={styles.notification}>
+                {/* eslint-disable-next-line react/jsx-one-expression-per-line */}
+                GIDD data update {action} for {releaseLink}
             </div>
         );
     }

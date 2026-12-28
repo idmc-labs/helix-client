@@ -22,6 +22,7 @@ import {
 import {
     diff,
     formatElapsedTime,
+    hasNoData,
 } from '#utils/common';
 import useFilterState from '#hooks/useFilterState';
 import { PurgeNull } from '#types';
@@ -30,6 +31,7 @@ import {
     StatusLogsQueryVariables,
 } from '#generated/types';
 
+import StatusLogFilter from './StatusLogFilter';
 import styles from './styles.module.css';
 
 // NOTE: exporting so that publishing can refetch the logs
@@ -110,6 +112,11 @@ function StatusLogs(props: StatusLogsProps) {
         ordering,
         sortState,
 
+        rawFilter,
+        initialFilter,
+        filter,
+        setFilter,
+
         rawPageSize,
         pageSize,
         setPageSize,
@@ -126,8 +133,9 @@ function StatusLogs(props: StatusLogsProps) {
             ordering,
             page,
             pageSize,
+            filters: filter,
         }),
-        [ordering, page, pageSize],
+        [ordering, page, pageSize, filter],
     );
 
     const {
@@ -201,6 +209,13 @@ function StatusLogs(props: StatusLogsProps) {
             className={_cs(className, styles.container)}
             contentClassName={styles.content}
             heading="Activity"
+            description={(
+                <StatusLogFilter
+                    currentFilter={rawFilter}
+                    initialFilter={initialFilter}
+                    onFilterChange={setFilter}
+                />
+            )}
             footerContent={(
                 <Pager
                     activePage={rawPage}
@@ -227,9 +242,10 @@ function StatusLogs(props: StatusLogsProps) {
             {!statusLogDataLoading && (
                 <TableMessage
                     errored={!!statusLogDataError}
-                    filtered={false}
+                    filtered={!hasNoData(filter)}
                     totalItems={totalStatusLogsCount}
                     emptyMessage="No activity found"
+                    emptyMessageWithFilters="No activity found with applied filters"
                     errorMessage="Could not fetch activity"
                 />
             )}

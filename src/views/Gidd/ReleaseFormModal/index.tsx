@@ -6,7 +6,7 @@ import {
     TextArea,
     TextInput,
 } from '@togglecorp/toggle-ui';
-import { IoRefreshOutline, IoEyeOffOutline } from 'react-icons/io5';
+import { IoCalculatorOutline, IoEyeOffOutline } from 'react-icons/io5';
 import {
     useForm,
     removeNull,
@@ -61,6 +61,7 @@ const GIDD_RELEASE_FOR_EDIT = gql`
             releaseDate
             notes
             citation
+            revisionNote
         }
     }
 `;
@@ -79,11 +80,25 @@ const UPDATE_GIDD_RELEASE = gql`
     }
 `;
 
-type ReleaseFormFields = CreateGiddReleaseMutationVariables['data'];
+type CreateReleaseFields = CreateGiddReleaseMutationVariables['data'];
+type UpdateReleaseFields = UpdateGiddReleaseMutationVariables['data'];
+// NOTE: the server accepts the revision note only on update
+type ReleaseFormFields = CreateReleaseFields & Pick<UpdateReleaseFields, 'revisionNote'>;
 type FormType = PurgeNull<PartialForm<ReleaseFormFields>>;
 
 type FormSchema = ObjectSchema<FormType>;
 type FormSchemaFields = ReturnType<FormSchema['fields']>;
+
+const versionPlaceholder = '[version]';
+const releaseDatePlaceholder = '[release date]';
+
+// NOTE: the exports publish the citation, so generated placeholders must be
+// filled before saving
+function citationPlaceholderCondition(citation: string | null | undefined) {
+    return citation?.includes(versionPlaceholder) || citation?.includes(releaseDatePlaceholder)
+        ? `Replace ${versionPlaceholder} and ${releaseDatePlaceholder} before saving`
+        : undefined;
+}
 
 // NOTE: isVisibleInGidd is not part of the form; a release stays hidden
 // until it is published
@@ -93,20 +108,20 @@ const schema: FormSchema = {
         version: [requiredStringCondition],
         releaseDate: [requiredCondition],
         notes: [requiredStringCondition],
-        citation: [],
+        citation: [requiredStringCondition, citationPlaceholderCondition],
+        revisionNote: [],
     }),
 };
 
-// NOTE: shown and saved while the citation field is left empty, so it
-// follows the version and release date until the user edits it
-function getDefaultCitation(version: string | undefined, releaseDate: string | undefined) {
+// Auto-generate function that is also used for the hint
+function generateCitation(version?: string | undefined, releaseDate?: string | undefined) {
     const date = releaseDate
         ? getDateFromDateString(releaseDate).toLocaleDateString(
             'en-GB',
             { day: 'numeric', month: 'long', year: 'numeric' },
         )
-        : '[release date]';
-    return `Internal Displacement Monitoring Centre (IDMC). Global Internal Displacement Database, version ${version || '[version]'}, released ${date}.`;
+        : releaseDatePlaceholder;
+    return `Internal Displacement Monitoring Centre (IDMC). Global Internal Displacement Database, release ${version || versionPlaceholder}, ${date}. Available at: https://www.internal-displacement.org/database/displacement-data/`;
 }
 
 const defaultFormValues: PartialForm<FormType> = {
@@ -155,7 +170,8 @@ function ReleaseFormModal(props: Props) {
                     version: release.version,
                     releaseDate: release.releaseDate,
                     notes: release.notes,
-                    citation: release.citation ?? undefined,
+                    citation: release.citation,
+                    revisionNote: release.revisionNote ?? undefined,
                 });
             }
         },
@@ -226,11 +242,12 @@ function ReleaseFormModal(props: Props) {
 
     const loading = releaseLoading || createLoading || updateLoading;
 
-    const defaultCitation = getDefaultCitation(value.version, value.releaseDate);
-
-    const handleCitationReset = useCallback(
-        () => onValueChange(undefined, 'citation' as const),
-        [onValueChange],
+    const autoGenerateCitation = useCallback(
+        () => onValueChange(
+            generateCitation(value.version, value.releaseDate),
+            'citation' as const,
+        ),
+        [onValueChange, value.version, value.releaseDate],
     );
 
     const handleSubmit = useCallback(
@@ -240,17 +257,25 @@ function ReleaseFormModal(props: Props) {
             if (result.errored) {
                 return;
             }
-            const data = {
-                ...result.value,
-                citation: result.value?.citation ?? defaultCitation,
-            } as ReleaseFormFields;
+            // NOTE: validate sets empty fields to null, and the server refuses
+            // the revision note on create even when it is null
+            const { revisionNote, ...commonFields } = result.value as ReleaseFormFields;
             if (id) {
-                updateRelease({ variables: { data: { ...data, id } } });
+                updateRelease({
+                    variables: {
+                        data: {
+                            ...commonFields,
+                            // NOTE: null clears the note, undefined would keep the old one
+                            revisionNote: revisionNote ?? null,
+                            id,
+                        },
+                    },
+                });
             } else {
-                createRelease({ variables: { data } });
+                createRelease({ variables: { data: commonFields } });
             }
         },
-        [validate, onErrorSet, createRelease, updateRelease, id, defaultCitation],
+        [validate, onErrorSet, createRelease, updateRelease, id],
     );
 
     return (
@@ -326,23 +351,34 @@ function ReleaseFormModal(props: Props) {
                 <TextArea
                     label="Citation *"
                     name="citation"
-                    value={value.citation ?? defaultCitation}
+                    value={value.citation}
                     onChange={onValueChange}
                     error={error?.fields?.citation}
                     disabled={loading}
-                    hint="Filled from the version and release date. Edit it to use different wording. The exports publish this citation."
+                    hint={`The exports publish this citation. Recommended: ${generateCitation()}`}
                     actions={(
                         <Button
                             name={undefined}
-                            onClick={handleCitationReset}
-                            disabled={loading || !value.citation}
-                            icons={<IoRefreshOutline />}
+                            onClick={autoGenerateCitation}
+                            disabled={loading}
                             transparent
+                            title="Generate Citation"
                         >
-                            Reset to default
+                            <IoCalculatorOutline />
                         </Button>
                     )}
                 />
+                {id && (
+                    <TextArea
+                        label="Revision note"
+                        name="revisionNote"
+                        value={value.revisionNote}
+                        onChange={onValueChange}
+                        error={error?.fields?.revisionNote}
+                        disabled={loading}
+                        hint="Optional paragraph that introduces the revised figures in the exports."
+                    />
+                )}
                 {!id && (
                     <div>
                         <IoEyeOffOutline />
