@@ -1,10 +1,9 @@
-import React, { useCallback, useContext, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useState } from 'react';
 import {
     Button,
     DateInput,
     Modal,
     NumberInput,
-    SortContext,
     TextArea,
     TextInput,
 } from '@togglecorp/toggle-ui';
@@ -29,23 +28,28 @@ import { isDefined } from '@togglecorp/fujs';
 
 import FormActions from '#components/FormActions';
 import NonFieldError from '#components/NonFieldError';
-import NonFieldWarning from '#components/NonFieldWarning';
 import NotificationContext from '#components/NotificationContext';
-import Loading from '#components/Loading';
 import Row from '#components/Row';
-import useFigureTable, { FIGURE_LIST } from '#components/rawTables/useFigureTable';
-import useFilterState from '#hooks/useFilterState';
 import { transformToFormError } from '#utils/errorTransform';
 import { urlConditionWithProtocolCheck } from '#utils/common';
 import {
     CreateHouseholdSizeMutation,
     CreateHouseholdSizeMutationVariables,
-    ExtractionFigureListQuery,
-    ExtractionFigureListQueryVariables,
+    HouseholdSizeFigureCountQuery,
+    HouseholdSizeFigureCountQueryVariables,
     HouseholdSizeListQuery,
 } from '#generated/types';
 
+import AffectedFiguresModal from './AffectedFiguresModal';
 import styles from './styles.module.css';
+
+const HOUSEHOLD_SIZE_FIGURE_COUNT = gql`
+    query HouseholdSizeFigureCount($householdSizeId: ID!) {
+        figureList(filters: { householdSizeId: $householdSizeId }, pageSize: 1) {
+            totalCount
+        }
+    }
+`;
 
 const CREATE_HOUSEHOLD_SIZE = gql`
     mutation CreateHouseholdSize($data: HouseholdSizeCreateInputType!) {
@@ -82,124 +86,6 @@ const schema: FormSchema = {
         notes: [],
     }),
 };
-
-const hiddenColumns = ['country' as const, 'select' as const, 'action' as const];
-
-interface AffectedFiguresModalProps {
-    householdSizeId: string;
-    affectedFiguresCount: number;
-    countryName: string;
-    year: number;
-    currentSize: number;
-    newSize: number | undefined;
-    disabled: boolean;
-    onClose: () => void;
-    onContinue: () => void;
-}
-
-function AffectedFiguresModal(props: AffectedFiguresModalProps) {
-    const {
-        householdSizeId,
-        affectedFiguresCount,
-        countryName,
-        year,
-        currentSize,
-        newSize,
-        disabled,
-        onClose,
-        onContinue,
-    } = props;
-
-    const {
-        page,
-        rawPage,
-        setPage,
-        ordering,
-        sortState,
-        pageSize,
-        rawPageSize,
-        setPageSize,
-    } = useFilterState<NonNullable<ExtractionFigureListQueryVariables['filters']>>({
-        filter: {},
-        ordering: {
-            name: 'household_size',
-            direction: 'asc',
-        },
-    });
-
-    const variables = useMemo(
-        (): ExtractionFigureListQueryVariables => ({
-            ordering,
-            page,
-            pageSize,
-            filters: { householdSizeId },
-        }),
-        [ordering, page, pageSize, householdSizeId],
-    );
-
-    const {
-        table,
-        pager,
-        exportButton,
-    } = useFigureTable({
-        filters: variables,
-        hiddenColumns,
-        page: rawPage,
-        pageSize: rawPageSize,
-        onPageChange: setPage,
-        onPageSizeChange: setPageSize,
-        openLinksInNewTab: true,
-    });
-
-    return (
-        <Modal
-            heading="Review impact"
-            onClose={onClose}
-            size="cover"
-            footer={(
-                <FormActions>
-                    <Button
-                        name={undefined}
-                        onClick={onClose}
-                        disabled={disabled}
-                    >
-                        Back
-                    </Button>
-                    <Button
-                        name={undefined}
-                        variant="primary"
-                        onClick={onContinue}
-                        disabled={disabled}
-                    >
-                        Save AHHS
-                    </Button>
-                </FormActions>
-            )}
-        >
-            <div className={styles.form}>
-                {disabled && <Loading absolute />}
-                <NonFieldWarning className={styles.impactNotice}>
-                    <p>
-                        {`${affectedFiguresCount} figures use the ${countryName} ${year} household size. Saving changes it from ${currentSize} to ${newSize}.`}
-                    </p>
-                    <p>
-                        {`Each figure keeps its own household size, so saving won't change these figures. Sort by Household Size to see which use ${currentSize}.`}
-                    </p>
-                </NonFieldWarning>
-                <FormActions>
-                    {exportButton}
-                </FormActions>
-                {/* NOTE: table must stay rendered, it triggers the figure query on mount */}
-                <div className={styles.tableContainer}>
-                    <SortContext.Provider value={sortState}>
-                        {table}
-                    </SortContext.Provider>
-                </div>
-                {pager}
-            </div>
-        </Modal>
-    );
-}
 
 interface HouseholdSizeFormProps {
     householdSize: HouseholdSizeRecord;
@@ -241,18 +127,12 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
 
     const [pendingValues, setPendingValues] = useState<PartialForm<FormType>>();
 
-    // NOTE: only used for the affected count
     const {
         data: affectedFiguresData,
-        loading: affectedFiguresLoading,
-    } = useQuery<ExtractionFigureListQuery, ExtractionFigureListQueryVariables>(
-        FIGURE_LIST,
-        {
-            variables: {
-                pageSize: 1,
-                filters: { householdSizeId: householdSize.id },
-            },
-        },
+        error: affectedFiguresError,
+    } = useQuery<HouseholdSizeFigureCountQuery, HouseholdSizeFigureCountQueryVariables>(
+        HOUSEHOLD_SIZE_FIGURE_COUNT,
+        { variables: { householdSizeId: householdSize.id } },
     );
     const affectedFiguresCount = affectedFiguresData?.figureList?.totalCount;
 
@@ -307,14 +187,14 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
 
     const handleSubmit = useCallback(
         (finalValues: PartialForm<FormType>) => {
-            if (noAffectedFigures) {
-                // NOTE: nothing to review, save directly
+            // NOTE: figures only need a review when the size changes
+            if (noAffectedFigures || finalValues.size === householdSize.size) {
                 save(finalValues);
                 return;
             }
             setPendingValues(finalValues);
         },
-        [noAffectedFigures, save],
+        [noAffectedFigures, save, householdSize.size],
     );
 
     const handleBack = useCallback(
@@ -434,12 +314,10 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
                     error={error?.fields?.notes}
                     disabled={createLoading}
                 />
-                {isDefined(affectedFiguresCount) && (
-                    <NonFieldWarning className={styles.impactNotice}>
-                        {noAffectedFigures
-                            ? 'No figures affected.'
-                            : `${affectedFiguresCount} figures use ${householdSize.country.name} ${householdSize.year}. You'll review the impact before saving.`}
-                    </NonFieldWarning>
+                {affectedFiguresError && (
+                    <NonFieldError>
+                        Could not load affected figures. Close this form and try again.
+                    </NonFieldError>
                 )}
                 <FormActions>
                     <Button
@@ -453,9 +331,13 @@ function HouseholdSizeForm(props: HouseholdSizeFormProps) {
                         type="submit"
                         name={undefined}
                         variant="primary"
-                        disabled={createLoading || pristine || affectedFiguresLoading}
+                        disabled={
+                            createLoading
+                            || pristine
+                            || !isDefined(affectedFiguresCount)
+                        }
                     >
-                        {noAffectedFigures ? 'Save AHHS' : 'Review impact'}
+                        Submit
                     </Button>
                 </FormActions>
             </form>
