@@ -76,6 +76,15 @@ const EXTRACTION_FILTER = gql`
                     id
                     idmcShortName
                 }
+                organizationKind {
+                    id
+                    name
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
+                }
             }
             filterEntryPublishers {
                 id
@@ -83,6 +92,15 @@ const EXTRACTION_FILTER = gql`
                 countries {
                     id
                     idmcShortName
+                }
+                organizationKind {
+                    id
+                    name
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
             }
             filterEntryArticleTitle

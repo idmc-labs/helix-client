@@ -38,7 +38,7 @@ export const ORGANIZATION = gql`
                     name
                     sourceType {
                         id
-                        name
+                        level
                         levelDisplay
                     }
                 }
@@ -56,9 +56,15 @@ function labelSelector(org: OrganizationOption) {
         .map((country) => country.idmcShortName)
         .join(', ');
 
-    return countries
+    const label = countries
         ? `${org.name} - ${countries}`
         : org.name;
+
+    const level = org.organizationKind?.sourceType?.levelDisplay;
+
+    return level
+        ? `${label} (${level})`
+        : label;
 }
 
 type Def = { containerClassName?: string };

@@ -64,6 +64,10 @@ const GET_ORGANIZATIONS_LIST = gql`
                 organizationKind {
                     id
                     name
+                    sourceType {
+                        id
+                        name
+                    }
                 }
                 category
                 categoryDisplay
@@ -308,7 +312,11 @@ function OrganizationTable(props: OrganizationProps) {
             createTextColumn<OrganizationFields, string>(
                 'organization_kind__name',
                 'Organization Type',
-                (item) => item.organizationKind?.name,
+                (item) => (
+                    item.organizationKind
+                        ? `${item.organizationKind.sourceType.name} - ${item.organizationKind.name}`
+                        : undefined
+                ),
                 { sortable: true },
                 'large',
             ),

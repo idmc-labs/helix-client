@@ -33,13 +33,14 @@ import styles from './styles.module.css';
 
 const GET_ORGANIZATION_OPTIONS = gql`
     query OrganizationOptions {
-        organizationKindList {
+        organizationKindList(pageSize: 100) {
             results {
                 id
                 name
                 sourceType {
                     id
                     name
+                    levelDisplay
                 }
             }
         }
@@ -58,7 +59,9 @@ const organizationKindGroupKeySelector = (kind: OrganizationKindOption) => (
     kind.sourceType.id
 );
 const organizationKindGroupLabelSelector = (kind: OrganizationKindOption) => (
-    kind.sourceType.name
+    kind.sourceType.levelDisplay
+        ? `${kind.sourceType.name} (${kind.sourceType.levelDisplay})`
+        : kind.sourceType.name
 );
 
 type OrganizationFilterFields = NonNullable<OrganizationsListQueryVariables['filters']>;

@@ -211,6 +211,15 @@ const REPORT = gql`
                     id
                     idmcShortName
                 }
+                organizationKind {
+                    id
+                    name
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
+                }
             }
             filterEntryPublishers {
                 id
@@ -218,6 +227,15 @@ const REPORT = gql`
                 countries {
                     id
                     idmcShortName
+                }
+                organizationKind {
+                    id
+                    name
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
             }
             filterEntryArticleTitle
