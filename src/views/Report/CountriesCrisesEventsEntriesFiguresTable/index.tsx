@@ -29,6 +29,8 @@ import useFigureTable from '#components/rawTables/useFigureTable';
 import { expandObject } from '#utils/common';
 import styles from './styles.module.css';
 
+const figureHiddenColumns = ['householdSize' as const];
+
 interface CountriesCrisesEventsEntriesFiguresTableProps {
     className?: string;
     reportId: string;
@@ -348,6 +350,7 @@ function CountriesCrisesEventsEntriesFiguresTable(
         pageSize: rawFiguresPageSize,
         onPageChange: setFiguresPage,
         onPageSizeChange: setFiguresPageSize,
+        hiddenColumns: figureHiddenColumns,
     });
 
     return (

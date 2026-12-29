@@ -24,6 +24,8 @@ type Tabs = 'Entries' | 'Figures';
 type Filter = PurgeNull<NonNullable<ExtractionEntryListFiltersQueryVariables['filters']>>;
 type FilterState = FilterStateResponse<Filter>;
 
+const figureHiddenColumns = ['householdSize' as const];
+
 interface ExtractionEntriesTableProps {
     headingActions?: React.ReactNode;
     className?: string;
@@ -124,6 +126,7 @@ function ExtractionEntriesTable(props: ExtractionEntriesTableProps) {
         pageSize: figuresRawPageSize,
         onPageChange: setFiguresPage,
         onPageSizeChange: setFiguresPageSize,
+        hiddenColumns: figureHiddenColumns,
     });
 
     return (
