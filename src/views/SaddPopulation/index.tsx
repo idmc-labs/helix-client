@@ -1,4 +1,5 @@
-import React, { useMemo, useCallback, useContext, useState } from 'react';
+import React, { useMemo, useCallback, useContext } from 'react';
+import { getOperationName } from 'apollo-link';
 import { _cs } from '@togglecorp/fujs';
 import {
     gql,
@@ -6,16 +7,17 @@ import {
     useQuery,
 } from '@apollo/client';
 import {
-    Modal,
+    Button,
+    ConfirmButton,
     Pager,
     SortContext,
     Table,
 } from '@togglecorp/toggle-ui';
-import { IoCloudUploadOutline } from 'react-icons/io5';
 
 import Container from '#components/Container';
-import FileUploader from '#components/FileUploader';
+import DomainContext from '#components/DomainContext';
 import Loading from '#components/Loading';
+import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
 import NotificationContext from '#components/NotificationContext';
 import PageHeader from '#components/PageHeader';
 import TableMessage from '#components/TableMessage';
@@ -25,16 +27,19 @@ import {
     createDateTimeColumn,
 } from '#components/tableHelpers';
 import useFilterState from '#hooks/useFilterState';
-import { hasNoData } from '#utils/common';
+import useModalState from '#hooks/useModalState';
 import {
+    ExportSaddPopulationMutation,
+    ExportSaddPopulationMutationVariables,
     SaddPopulationListQuery,
     SaddPopulationListQueryVariables,
-    SaddUploadPopulationMutation,
-    SaddUploadPopulationMutationVariables,
 } from '#generated/types';
 
 import SaddPopulationFilter, { SaddPopulationFilterFields } from './SaddPopulationFilter';
+import UploadWppModal from './UploadWppModal';
 import styles from './styles.module.css';
+
+const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
 
 const SADD_POPULATION_LIST = gql`
     query SaddPopulationList(
@@ -55,7 +60,6 @@ const SADD_POPULATION_LIST = gql`
             results {
                 id
                 year
-                sex
                 sexDisplay
                 isActive
                 zeroToFour
@@ -63,8 +67,9 @@ const SADD_POPULATION_LIST = gql`
                 twelveToSeventeen
                 eighteenToFiftynine
                 sixtyPlus
-                createdAt
-                createdBy {
+                total
+                modifiedAt
+                lastModifiedBy {
                     id
                     fullName
                 }
@@ -78,9 +83,11 @@ const SADD_POPULATION_LIST = gql`
     }
 `;
 
-const SADD_UPLOAD_POPULATION = gql`
-    mutation SaddUploadPopulation($file: Upload!) {
-        saddUploadPopulation(file: $file) {
+const EXPORT_SADD_POPULATION = gql`
+    mutation ExportSaddPopulation(
+        $filters: SaddPopulationFilterDataInputType!,
+    ) {
+        exportSaddPopulation(filters: $filters) {
             errors
             ok
         }
@@ -89,47 +96,7 @@ const SADD_UPLOAD_POPULATION = gql`
 
 type SaddPopulationFields = NonNullable<NonNullable<SaddPopulationListQuery['saddPopulationList']>['results']>[number];
 
-const MAX_UPLOAD_SIZE_IN_MB = 512;
-const MAX_ERRORS_SHOWN = 100;
-
-interface RowError {
-    id: string;
-    row: number | undefined;
-    column: string;
-    message: string;
-}
-
-function transformUploadError(
-    error: { field?: string, messages?: string },
-    index: number,
-): RowError {
-    const message = error.messages ?? 'Some error occurred!';
-    const rowMatch = error.field?.match(/^row_(\d+)$/);
-    const messageMatch = rowMatch && message.match(/^(\w+): (.*)$/);
-    return {
-        id: String(index),
-        row: rowMatch ? Number(rowMatch[1]) : undefined,
-        column: messageMatch ? messageMatch[1] : '-',
-        message: messageMatch ? messageMatch[2] : message,
-    };
-}
-
-function getTotal(item: SaddPopulationFields) {
-    return item.zeroToFour
-        + item.fiveToEleven
-        + item.twelveToSeventeen
-        + item.eighteenToFiftynine
-        + item.sixtyPlus;
-}
-
 const keySelector = (item: SaddPopulationFields) => item.id;
-const errorKeySelector = (item: RowError) => item.id;
-
-const errorColumns = [
-    createNumberColumn<RowError, string>('row', 'Row', (item) => item.row, undefined, 'very-small'),
-    createTextColumn<RowError, string>('column', 'Column', (item) => item.column, undefined, 'small'),
-    createTextColumn<RowError, string>('message', 'Error', (item) => item.message, undefined, 'large'),
-];
 
 interface SaddPopulationProps {
     className?: string;
@@ -155,25 +122,28 @@ function SaddPopulation(props: SaddPopulationProps) {
         rawPageSize,
         setPageSize,
     } = useFilterState<SaddPopulationFilterFields>({
-        filter: {},
+        filter: { status: 'ACTIVE' },
         ordering: {
             name: 'year',
             direction: 'dsc',
         },
     });
 
-    const { notify } = useContext(NotificationContext);
-
-    const [uploadErrors, setUploadErrors] = useState<RowError[] | undefined>();
+    const {
+        notify,
+        notifyGQLError,
+    } = useContext(NotificationContext);
+    const { user } = useContext(DomainContext);
+    const canUpload = !!user?.permissions?.sadd_population?.upload;
 
     const saddPopulationListVariables = useMemo(
         (): SaddPopulationListQueryVariables => ({
             ordering,
             page,
             pageSize,
-            filters: { year: filter.year },
+            filters: filter,
         }),
-        [ordering, page, pageSize, filter.year],
+        [ordering, page, pageSize, filter],
     );
 
     const {
@@ -190,26 +160,39 @@ function SaddPopulation(props: SaddPopulationProps) {
     const saddPopulations = saddPopulationListData?.saddPopulationList?.results;
 
     const [
-        uploadSaddPopulation,
-        { loading: uploadPending },
-    ] = useMutation<SaddUploadPopulationMutation, SaddUploadPopulationMutationVariables>(
-        SADD_UPLOAD_POPULATION,
+        shouldShowUploadModal, ,
+        showUploadModal,
+        hideUploadModal,
+    ] = useModalState();
+
+    const handleUpload = useCallback(
+        () => {
+            refetchSaddPopulationList();
+            hideUploadModal();
+        },
+        [refetchSaddPopulationList, hideUploadModal],
+    );
+
+    const [
+        exportSaddPopulation,
+        { loading: exportPending },
+    ] = useMutation<ExportSaddPopulationMutation, ExportSaddPopulationMutationVariables>(
+        EXPORT_SADD_POPULATION,
         {
+            refetchQueries: downloadsCountQueryName ? [downloadsCountQueryName] : undefined,
             onCompleted: (response) => {
-                const { saddUploadPopulation: uploadResponse } = response;
-                if (!uploadResponse) {
+                const { exportSaddPopulation: exportResponse } = response;
+                if (!exportResponse) {
                     return;
                 }
-                const { errors, ok } = uploadResponse;
-                if (errors && errors.length > 0) {
-                    setUploadErrors(errors.map(transformUploadError));
+                const { errors, ok } = exportResponse;
+                if (errors) {
+                    notifyGQLError(errors);
                 }
                 if (ok) {
                     notify({
-                        children: 'SADD population uploaded successfully!',
-                        variant: 'success',
+                        children: 'Export started successfully!',
                     });
-                    refetchSaddPopulationList();
                 }
             },
             onError: (error) => {
@@ -221,20 +204,29 @@ function SaddPopulation(props: SaddPopulationProps) {
         },
     );
 
+    const handleExportTableData = useCallback(
+        () => {
+            exportSaddPopulation({
+                variables: { filters: filter },
+            });
+        },
+        [exportSaddPopulation, filter],
+    );
+
     const columns = useMemo(
         () => ([
             createTextColumn<SaddPopulationFields, string>(
-                'country',
+                'country__idmc_short_name',
                 'Country',
                 (item) => item.country.idmcShortName,
                 { sortable: true },
                 'medium',
             ),
             createTextColumn<SaddPopulationFields, string>(
-                'country__iso3',
+                'iso3',
                 'ISO3',
                 (item) => item.country.iso3,
-                { sortable: true },
+                undefined,
                 'very-small',
             ),
             createTextColumn<SaddPopulationFields, string>(
@@ -242,126 +234,111 @@ function SaddPopulation(props: SaddPopulationProps) {
                 'Year',
                 (item) => String(item.year),
                 { sortable: true },
-                'very-small',
+                'small',
             ),
             createTextColumn<SaddPopulationFields, string>(
                 'sex',
                 'Sex',
                 (item) => item.sexDisplay,
-                undefined,
-                'very-small',
+                { sortable: true },
+                'small',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'zeroToFour',
                 '0-4',
                 (item) => item.zeroToFour,
                 { sortable: true },
-                'small',
+                'medium',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'fiveToEleven',
                 '5-11',
                 (item) => item.fiveToEleven,
                 { sortable: true },
-                'small',
+                'medium',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'twelveToSeventeen',
                 '12-17',
                 (item) => item.twelveToSeventeen,
                 { sortable: true },
-                'small',
+                'medium',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'eighteenToFiftynine',
                 '18-59',
                 (item) => item.eighteenToFiftynine,
                 { sortable: true },
-                'small',
+                'medium',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'sixtyPlus',
                 '60+',
                 (item) => item.sixtyPlus,
                 { sortable: true },
-                'small',
+                'medium',
             ),
             createNumberColumn<SaddPopulationFields, string>(
                 'total',
                 'Total',
-                getTotal,
-                { sortable: true },
-                'small',
+                (item) => item.total,
+                undefined,
+                'medium',
             ),
             createTextColumn<SaddPopulationFields, string>(
                 'status',
                 'Status',
                 (item) => (item.isActive ? 'Active' : 'Archived'),
                 undefined,
-                'very-small',
+                'small',
             ),
             createTextColumn<SaddPopulationFields, string>(
-                'createdBy',
-                'Changed By',
-                (item) => item.createdBy?.fullName,
+                'lastModifiedBy',
+                'Modified By',
+                (item) => item.lastModifiedBy?.fullName,
                 undefined,
                 'small',
             ),
             createDateTimeColumn<SaddPopulationFields, string>(
-                'createdAt',
-                'Changed On',
-                (item) => item.createdAt,
-                { sortable: true },
+                'modifiedAt',
+                'Modified At',
+                (item) => item.modifiedAt,
             ),
         ]),
         [],
     );
-
-    const handleFileUpload = useCallback(
-        (files: File[]) => {
-            const [file] = files;
-            if (file.size > MAX_UPLOAD_SIZE_IN_MB * 1024 * 1024) {
-                notify({
-                    children: `File is larger than ${MAX_UPLOAD_SIZE_IN_MB} MB and was not read.`,
-                    variant: 'error',
-                });
-                return;
-            }
-            setUploadErrors(undefined);
-            uploadSaddPopulation({
-                variables: { file },
-                context: {
-                    hasUpload: true,
-                },
-            });
-        },
-        [notify, uploadSaddPopulation],
-    );
-
-    const hideUploadErrors = useCallback(() => setUploadErrors(undefined), []);
 
     return (
         <div className={_cs(styles.saddPopulation, className)}>
             <div className={styles.mainContent}>
                 <PageHeader
                     title="SADD Population"
-                    actions={(
-                        <FileUploader
-                            name={undefined}
-                            onChange={handleFileUpload}
-                            accept=".csv"
-                            disabled={uploadPending}
-                            variant="primary"
-                            icons={<IoCloudUploadOutline />}
-                        >
-                            Upload WPP CSV
-                        </FileUploader>
-                    )}
                 />
                 <Container
                     compactContent
                     contentClassName={styles.content}
                     heading="SADD Population"
+                    headerActions={(
+                        <>
+                            {canUpload && (
+                                <Button
+                                    name={undefined}
+                                    onClick={showUploadModal}
+                                >
+                                    Import
+                                </Button>
+                            )}
+                            <ConfirmButton
+                                confirmationHeader="Confirm Export"
+                                confirmationMessage="Are you sure you want to export this table data?"
+                                name={undefined}
+                                onConfirm={handleExportTableData}
+                                disabled={exportPending}
+                            >
+                                Export
+                            </ConfirmButton>
+                        </>
+                    )}
                     description={(
                         <SaddPopulationFilter
                             currentFilter={rawFilter}
@@ -379,7 +356,7 @@ function SaddPopulation(props: SaddPopulationProps) {
                         />
                     )}
                 >
-                    {(saddPopulationListLoading || uploadPending) && <Loading absolute />}
+                    {saddPopulationListLoading && <Loading absolute />}
                     <SortContext.Provider value={sortState}>
                         {totalCount > 0 && (
                             <Table
@@ -394,7 +371,7 @@ function SaddPopulation(props: SaddPopulationProps) {
                     {!saddPopulationListLoading && (
                         <TableMessage
                             errored={!!saddPopulationListError}
-                            filtered={!hasNoData(filter)}
+                            filtered={filter !== initialFilter}
                             totalItems={totalCount}
                             emptyMessage="No population data found"
                             emptyMessageWithFilters="No population data found with applied filters"
@@ -402,25 +379,13 @@ function SaddPopulation(props: SaddPopulationProps) {
                         />
                     )}
                 </Container>
-                {uploadErrors && (
-                    <Modal
-                        heading="Upload rejected"
-                        onClose={hideUploadErrors}
-                        size="large"
-                    >
-                        <p>
-                            No rows were created or changed.
-                            {uploadErrors.length > MAX_ERRORS_SHOWN && ` Showing first ${MAX_ERRORS_SHOWN} of ${uploadErrors.length} errors.`}
-                        </p>
-                        <Table
-                            data={uploadErrors.slice(0, MAX_ERRORS_SHOWN)}
-                            keySelector={errorKeySelector}
-                            columns={errorColumns}
-                            fixedColumnWidth
-                        />
-                    </Modal>
-                )}
             </div>
+            {shouldShowUploadModal && (
+                <UploadWppModal
+                    onClose={hideUploadModal}
+                    onUpload={handleUpload}
+                />
+            )}
         </div>
     );
 }
