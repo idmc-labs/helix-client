@@ -116,7 +116,7 @@ jobs:
           REACT_APP_SENTRY_DSN: ${{ secrets.REACT_APP_SENTRY_DSN }}
           # Keep in sync with helix-server SENTRY_SAMPLE_RATE
           REACT_APP_SENTRY_TRACES_SAMPLE_RATE: "0.2"
-          REACT_APP_HCATPCHA_SITEKEY: ${{ secrets.REACT_APP_HCATPCHA_SITEKEY }}
+          REACT_APP_HCATPCHA_SITEKEY: "ea149ce6-aa20-4348-a882-ba92cfe4ade2"
           REACT_APP_GOOGLE_ANALYTICS_ID: "G-85Y8J3LDGL"
           # Overwrite
           REACT_APP_GRAPHQL_ENDPOINT: "https://helix-api.staging.idmcdb.org/graphql"
