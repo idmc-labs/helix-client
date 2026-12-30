@@ -1,4 +1,4 @@
-.run-status {
+.publish-status {
     display: flex;
     align-items: center;
     gap: var(--spacing-small);

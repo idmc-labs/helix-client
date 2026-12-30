@@ -23,7 +23,7 @@ import {
 } from '#generated/types';
 
 import GiddSettings from './GiddSettings';
-import StatusLogs from './StatusLogs';
+import ActivityTable from './ActivityTable';
 import ReleasesTable from './ReleasesTable';
 import styles from './styles.module.css';
 
@@ -160,7 +160,7 @@ function Gidd(props: GiddProps) {
                         name="activity"
                         className={styles.tabPanel}
                     >
-                        <StatusLogs
+                        <ActivityTable
                             className={styles.largeContainer}
                         />
                     </TabPanel>

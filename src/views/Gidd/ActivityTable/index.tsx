@@ -17,17 +17,14 @@ import {
 import {
     diff,
     formatElapsedTime,
-    hasNoData,
 } from '#utils/common';
 import useFilterState from '#hooks/useFilterState';
-import { PurgeNull } from '#types';
 import {
     StatusLogsQuery,
     StatusLogsQueryVariables,
 } from '#generated/types';
 
-import RunStatus, { Props as RunStatusProps } from '../RunStatus';
-import StatusLogFilter from './StatusLogFilter';
+import PublishStatus, { Props as PublishStatusProps } from '../PublishStatus';
 import styles from './styles.module.css';
 
 const STATUS_LOGS = gql`
@@ -35,13 +32,11 @@ const STATUS_LOGS = gql`
         $ordering: String,
         $page: Int,
         $pageSize: Int,
-        $filters: GiddStatusLogFilterDataInputType,
     ) {
         giddLogs(
             pageSize: $pageSize,
             page: $page,
             ordering: $ordering,
-            filters: $filters,
         ) {
             totalCount
             results {
@@ -65,15 +60,14 @@ const STATUS_LOGS = gql`
 `;
 
 type StatusLogFields = NonNullable<NonNullable<StatusLogsQuery['giddLogs']>['results']>[number];
-type StatusLogFilters = NonNullable<StatusLogsQueryVariables['filters']>;
 
 const keySelector = (item: StatusLogFields) => item.id;
 
-interface StatusLogsProps {
+interface ActivityTableProps {
     className?: string;
 }
 
-function StatusLogs(props: StatusLogsProps) {
+function ActivityTable(props: ActivityTableProps) {
     const { className } = props;
 
     const {
@@ -84,15 +78,10 @@ function StatusLogs(props: StatusLogsProps) {
         ordering,
         sortState,
 
-        rawFilter,
-        initialFilter,
-        filter,
-        setFilter,
-
         rawPageSize,
         pageSize,
         setPageSize,
-    } = useFilterState<PurgeNull<StatusLogFilters>>({
+    } = useFilterState({
         filter: {},
         ordering: {
             name: 'triggered_at',
@@ -105,9 +94,8 @@ function StatusLogs(props: StatusLogsProps) {
             ordering,
             page,
             pageSize,
-            filters: filter,
         }),
-        [ordering, page, pageSize, filter],
+        [ordering, page, pageSize],
     );
 
     const {
@@ -140,8 +128,8 @@ function StatusLogs(props: StatusLogsProps) {
                     undefined,
                     'small',
                 ),
-                cellRenderer: RunStatus,
-                cellRendererParams: (_: string, item: StatusLogFields): RunStatusProps => ({
+                cellRenderer: PublishStatus,
+                cellRendererParams: (_: string, item: StatusLogFields): PublishStatusProps => ({
                     status: item.status,
                     statusDisplay: item.statusDisplay,
                 }),
@@ -181,13 +169,6 @@ function StatusLogs(props: StatusLogsProps) {
             className={_cs(className, styles.container)}
             contentClassName={styles.content}
             heading="Activity"
-            description={(
-                <StatusLogFilter
-                    currentFilter={rawFilter}
-                    initialFilter={initialFilter}
-                    onFilterChange={setFilter}
-                />
-            )}
             footerContent={(
                 <Pager
                     activePage={rawPage}
@@ -214,10 +195,9 @@ function StatusLogs(props: StatusLogsProps) {
             {!statusLogDataLoading && (
                 <TableMessage
                     errored={!!statusLogDataError}
-                    filtered={!hasNoData(filter)}
+                    filtered={false}
                     totalItems={totalStatusLogsCount}
                     emptyMessage="No activity found"
-                    emptyMessageWithFilters="No activity found with applied filters"
                     errorMessage="Could not fetch activity"
                 />
             )}
@@ -225,4 +205,4 @@ function StatusLogs(props: StatusLogsProps) {
     );
 }
 
-export default StatusLogs;
+export default ActivityTable;

@@ -27,6 +27,7 @@ import TableMessage from '#components/TableMessage';
 import Container from '#components/Container';
 import Loading from '#components/Loading';
 import Message from '#components/Message';
+import { formatDate } from '#components/DateTime';
 import DomainContext from '#components/DomainContext';
 import NotificationContext from '#components/NotificationContext';
 import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
@@ -36,11 +37,10 @@ import QuickActionConfirmButton from '#components/QuickActionConfirmButton';
 import {
     createTextColumn,
     createDateColumn,
-    createDateTimeColumn,
     createCustomActionColumn,
     EXPAND_COLUMN_WIDTH,
 } from '#components/tableHelpers';
-import { diff, hasNoData, formatElapsedTime } from '#utils/common';
+import { hasNoData } from '#utils/common';
 import useFilterState from '#hooks/useFilterState';
 import useModalState from '#hooks/useModalState';
 import { PurgeNull } from '#types';
@@ -50,13 +50,15 @@ import {
     GiddReleaseRunsQuery,
     GiddReleaseRunsQueryVariables,
     GiddLiveReleaseQuery,
+    GiddStatusLogTypeEnum,
     ExportGiddUpdatedDisplacementsMutation,
     ExportGiddUpdatedDisplacementsMutationVariables,
 } from '#generated/types';
 
 import PublishReleaseModal from '../PublishReleaseModal';
 import ReleaseFormModal from '../ReleaseFormModal';
-import RunStatus, { Props as RunStatusProps } from '../RunStatus';
+import LastPublishAttempt, { Props as LastPublishAttemptProps } from './LastPublishAttempt';
+import PublishHistory from './PublishHistory';
 import ReleaseFilter from './ReleaseFilter';
 import ReleaseName, { Props as ReleaseNameProps } from './ReleaseName';
 import ReleaseStatus, { Props as ReleaseStatusProps } from './ReleaseStatus';
@@ -149,7 +151,12 @@ type ReleaseFields = NonNullable<NonNullable<GiddReleaseListQuery['giddReleases'
 type RunFields = NonNullable<NonNullable<GiddReleaseRunsQuery['giddLogs']>['results']>[number];
 
 const releaseKeySelector = (item: ReleaseFields) => item.id;
-const runKeySelector = (item: RunFields) => item.id;
+
+const attemptLabels: Record<GiddStatusLogTypeEnum, string> = {
+    SUCCESS: 'Succeeded',
+    FAILED: 'Failed',
+    PENDING: 'In progress',
+};
 
 interface ReleaseSummary {
     runs: RunFields[];
@@ -371,81 +378,42 @@ function ReleasesTable(props: ReleasesTableProps) {
         [exportUpdatedDisplacements],
     );
 
-    const runColumns = useMemo(
-        () => ([
-            {
-                ...createTextColumn<RunFields, string>(
-                    'status',
-                    'Result',
-                    (run) => run.statusDisplay,
-                    undefined,
-                    'small',
-                ),
-                cellRenderer: RunStatus,
-                cellRendererParams: (_: string, run: RunFields): RunStatusProps => ({
-                    status: run.status,
-                    statusDisplay: run.statusDisplay,
-                }),
-            },
-            createDateTimeColumn<RunFields, string>(
-                'triggered_at',
-                'Started',
-                (run) => run.triggeredAt,
-                undefined,
-                'large',
-            ),
-            createTextColumn<RunFields, string>(
-                'triggered_by',
-                'Triggered by',
-                (run) => run.triggeredBy?.fullName,
-            ),
-            createTextColumn<RunFields, string>(
-                'duration',
-                'Duration',
-                (run) => (
-                    run.completedAt
-                        ? formatElapsedTime(diff(run.completedAt, run.triggeredAt))
-                        : undefined
-                ),
-            ),
-        ]),
-        [],
-    );
-
     const rowModifier = useTableRowExpansion<ReleaseFields, string>(
         expandedRow,
         ({ datum }) => {
             if (runError) {
-                return <Message message="Could not load runs" />;
+                return <Message message="Could not load publish history" />;
             }
             const { runs } = getSummary(datum.id);
             if (runs.length <= 0) {
-                return <Message message="No runs yet" />;
+                return <Message message="Not published yet" />;
             }
-            return (
-                <Table
-                    className={styles.runTable}
-                    data={runs}
-                    keySelector={runKeySelector}
-                    columns={runColumns}
-                    fixedColumnWidth
-                />
-            );
+            return <PublishHistory attempts={runs} />;
         },
     );
 
     const columns = useMemo(
         () => ([
-            createExpandColumn<ReleaseFields, string>(
-                'expand-button',
-                '',
-                handleRowExpand,
-                expandedRow,
-                {
-                    columnWidth: EXPAND_COLUMN_WIDTH,
-                    columnStretch: false,
-                },
-            ),
+            {
+                ...createExpandColumn<ReleaseFields, string>(
+                    'expand-button',
+                    '',
+                    handleRowExpand,
+                    expandedRow,
+                    {
+                        columnWidth: EXPAND_COLUMN_WIDTH,
+                        columnStretch: false,
+                    },
+                ),
+                cellRendererParams: (rowId: string) => ({
+                    className: getSummary(rowId).runs.length <= 0
+                        ? styles.hiddenExpandButton
+                        : undefined,
+                    rowId,
+                    onClick: handleRowExpand,
+                    expanded: rowId === expandedRow,
+                }),
+            },
             {
                 ...createTextColumn<ReleaseFields, string>(
                     'name',
@@ -479,7 +447,7 @@ function ReleasesTable(props: ReleasesTableProps) {
                     'Status',
                     (release) => release.statusDisplay,
                     undefined,
-                    'medium-large',
+                    'medium',
                 ),
                 cellRenderer: ReleaseStatus,
                 cellRendererParams: (_: string, release: ReleaseFields): ReleaseStatusProps => ({
@@ -487,40 +455,59 @@ function ReleasesTable(props: ReleasesTableProps) {
                     statusDisplay: release.statusDisplay,
                 }),
             },
-            createTextColumn<ReleaseFields, string>(
-                'last_run',
-                'Last run',
-                (release) => (
-                    runError
-                        ? 'Could not load runs'
-                        : getSummary(release.id).lastRun?.statusDisplay ?? 'No runs yet'
+            {
+                ...createTextColumn<ReleaseFields, string>(
+                    'last_publish_attempt',
+                    'Last publish attempt',
+                    () => undefined,
+                    undefined,
+                    'medium-large',
                 ),
-            ),
-            createDateTimeColumn<ReleaseFields, string>(
-                'last_run_at',
-                'Last run at',
-                (release) => {
+                cellRenderer: LastPublishAttempt,
+                cellRendererParams: (
+                    _: string,
+                    release: ReleaseFields,
+                ): LastPublishAttemptProps => {
+                    if (runError) {
+                        return { label: 'Could not load', date: undefined };
+                    }
                     const { lastRun } = getSummary(release.id);
-                    return lastRun?.completedAt ?? lastRun?.triggeredAt;
+                    if (!lastRun) {
+                        return {
+                            label: release.status === 'DRAFT' ? 'Not published yet' : '-',
+                            date: undefined,
+                        };
+                    }
+                    return {
+                        label: lastRun.status ? attemptLabels[lastRun.status] : '-',
+                        date: lastRun.completedAt ?? lastRun.triggeredAt,
+                    };
                 },
-            ),
+            },
             createTextColumn<ReleaseFields, string>(
                 'created_by',
                 'Created by',
-                (release) => release.createdBy?.fullName,
+                (release) => release.createdBy?.fullName ?? 'Backfilled',
             ),
             createTextColumn<ReleaseFields, string>(
-                'published_by',
-                'Published by',
-                (release) => getSummary(release.id).firstSuccess?.triggeredBy?.fullName,
-            ),
-            createDateColumn<ReleaseFields, string>(
                 'first_published',
                 'First published',
                 (release) => {
+                    if (runError) {
+                        return 'Could not load';
+                    }
                     const { firstSuccess } = getSummary(release.id);
-                    return firstSuccess?.completedAt ?? firstSuccess?.triggeredAt;
+                    if (!firstSuccess) {
+                        return '-';
+                    }
+                    const publishedAt = firstSuccess.completedAt ?? firstSuccess.triggeredAt;
+                    return [
+                        firstSuccess.triggeredBy?.fullName,
+                        formatDate(new Date(publishedAt)),
+                    ].filter(isDefined).join(', ');
                 },
+                undefined,
+                'large',
             ),
             createCustomActionColumn<ReleaseFields, string, ActionProps>(
                 ActionCell,

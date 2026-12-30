@@ -14,7 +14,7 @@ export interface Props {
     statusDisplay: string | null | undefined;
 }
 
-function RunStatus(props: Props) {
+function PublishStatus(props: Props) {
     const { status, statusDisplay } = props;
     let icon;
     if (status === 'SUCCESS') {
@@ -25,11 +25,11 @@ function RunStatus(props: Props) {
         icon = <IoEllipse className={styles.pendingIcon} />;
     }
     return (
-        <div className={styles.runStatus}>
+        <div className={styles.publishStatus}>
             {icon}
             {statusDisplay}
         </div>
     );
 }
 
-export default RunStatus;
+export default PublishStatus;
