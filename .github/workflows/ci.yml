@@ -139,13 +139,11 @@ jobs:
           REACT_APP_GOOGLE_ANALYTICS_ID: "G-55D410EZNS"
 
       # API host baked into the IDMC production bundle.
-      # Temporary: helix-api.prod.idmcdb.org, final: helix-tools-api.idmcdb.org
-      # The final host goes with GH_ENVIRONMENT_URL https://helix.tools.idmcdb.org
-      # in helix_idmc_production_deploy.
+      # It goes with GH_ENVIRONMENT_URL in helix_idmc_production_deploy.
       - name: Set API host (Helix-IDMC-PRODUCTION)
         id: idmc_production
         if: github.ref == 'refs/heads/deploy-idmc-production'
-        run: echo "api_host=helix-api.prod.idmcdb.org" >> "$GITHUB_OUTPUT"
+        run: echo "api_host=helix-tools-api.idmcdb.org" >> "$GITHUB_OUTPUT"
 
       - name: 🤞 Run Build 🧪 (Helix-IDMC-PRODUCTION)
         uses: ./.github/actions/run_build
@@ -206,5 +204,5 @@ jobs:
     secrets: inherit
     with:
       GH_ENVIRONMENT_NAME: idmc-production
-      GH_ENVIRONMENT_URL: https://helix.prod.idmcdb.org
+      GH_ENVIRONMENT_URL: https://helix.tools.idmcdb.org
       ARTIFACT_NAME: helix-idmc-production
