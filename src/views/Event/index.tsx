@@ -76,8 +76,6 @@ const EVENT = gql`
             hazardSourceName
             hazardSourceEventId
             hazardFootprintUrl
-            hazardFootprintId
-            hazardFootprintGeometryType
             violence {
                 id
                 name
@@ -491,14 +489,6 @@ function Event(props: EventProps) {
                                 <TextBlock
                                     label="Source Event ID"
                                     value={eventData.event.hazardSourceEventId}
-                                />
-                                <TextBlock
-                                    label="Footprint ID"
-                                    value={eventData.event.hazardFootprintId}
-                                />
-                                <TextBlock
-                                    label="Footprint Geometry Type"
-                                    value={eventData.event.hazardFootprintGeometryType}
                                 />
                                 <TextBlock
                                     className={styles.fullWidth}
