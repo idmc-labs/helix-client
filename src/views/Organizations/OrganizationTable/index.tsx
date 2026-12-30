@@ -310,13 +310,15 @@ function OrganizationTable(props: OrganizationProps) {
                 'large',
             ),
             createTextColumn<OrganizationFields, string>(
-                'organization_kind__name',
+                'organization_kind__source_type__name',
                 'Organization Type',
-                (item) => (
-                    item.organizationKind
-                        ? `${item.organizationKind.sourceType.name} - ${item.organizationKind.name}`
-                        : undefined
-                ),
+                (item) => item.organizationKind?.sourceType.name,
+                { sortable: true },
+            ),
+            createTextColumn<OrganizationFields, string>(
+                'organization_kind__name',
+                'Organization Subtype',
+                (item) => item.organizationKind?.name,
                 { sortable: true },
                 'large',
             ),
