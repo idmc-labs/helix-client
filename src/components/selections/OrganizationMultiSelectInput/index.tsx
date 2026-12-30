@@ -14,6 +14,8 @@ import useOptions from '#hooks/useOptions';
 import DomainContext from '#components/DomainContext';
 import { GetOrganizationQuery, GetOrganizationQueryVariables } from '#generated/types';
 
+import { organizationLabelSelector } from '#utils/organization';
+
 import { ORGANIZATION } from '../OrganizationSelectInput/index';
 
 import styles from './styles.module.css';
@@ -21,21 +23,6 @@ import styles from './styles.module.css';
 export type OrganizationOption = NonNullable<NonNullable<GetOrganizationQuery['organizationList']>['results']>[number];
 
 const keySelector = (d: OrganizationOption) => d.id;
-function labelSelector(org: OrganizationOption) {
-    const countries = org.countries
-        .map((country) => country.idmcShortName)
-        .join(', ');
-
-    const label = countries
-        ? `${org.name} - ${countries}`
-        : org.name;
-
-    const level = org.sourceSubType?.sourceType?.levelDisplay;
-
-    return level
-        ? `${label} (${level})`
-        : label;
-}
 
 type Def = { containerClassName?: string };
 type MultiSelectInputProps<
@@ -103,7 +90,7 @@ function OrganizationMultiSelectInput<K extends string>(props: MultiSelectInputP
                 {...otherProps}
                 className={_cs(styles.organizationMultiSelectInput, className)}
                 keySelector={keySelector}
-                labelSelector={labelSelector}
+                labelSelector={organizationLabelSelector}
                 onSearchValueChange={setSearchText}
                 onShowDropdownChange={setOpened}
                 searchOptions={searchOptions}
@@ -122,7 +109,7 @@ function OrganizationMultiSelectInput<K extends string>(props: MultiSelectInputP
             {...otherProps}
             className={_cs(styles.organizationMultiSelectInput, className)}
             keySelector={keySelector}
-            labelSelector={labelSelector}
+            labelSelector={organizationLabelSelector}
             onSearchValueChange={setSearchText}
             onShowDropdownChange={setOpened}
             searchOptions={searchOptions}

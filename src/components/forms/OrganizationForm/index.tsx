@@ -56,6 +56,10 @@ import {
     UpdateOrganizationMutationVariables,
 } from '#generated/types';
 
+import {
+    sourceSubTypeGroupKeySelector,
+    sourceSubTypeGroupLabelSelector,
+} from '#utils/organization';
 import styles from './styles.module.css';
 
 const GET_SOURCE_SUB_TYPE_LIST = gql`
@@ -135,7 +139,11 @@ const UPDATE_ORGANIZATION = gql`
                 sourceSubType {
                     id
                     name
-                  createdAt
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
                 methodology
                 category
@@ -194,17 +202,6 @@ const schema: FormSchema = {
 
 const defaultFormValues: PartialForm<FormType> = {};
 
-type SourceSubTypeOption = NonNullable<NonNullable<SourceSubTypeListQuery['sourceSubTypeList']>['results']>[number];
-
-const sourceSubTypeGroupKeySelector = (subType: SourceSubTypeOption) => (
-    subType.sourceType.id
-);
-const sourceSubTypeGroupLabelSelector = (subType: SourceSubTypeOption) => (
-    subType.sourceType.levelDisplay
-        ? `${subType.sourceType.name} (${subType.sourceType.levelDisplay})`
-        : subType.sourceType.name
-);
-
 interface OrganizationFormProps {
     id?: string | undefined;
     onHideAddOrganizationModal: () => void;
@@ -235,6 +232,7 @@ function OrganizationForm(props: OrganizationFormProps) {
     } = useContext(NotificationContext);
 
     const [, setCountries] = useOptions('country');
+    const [, setOrganizations] = useOptions('organization');
 
     // NOTE: no need to query if on edit mode
     const debouncedSearchText = useDebouncedValue(id ? undefined : value?.name);
@@ -362,6 +360,12 @@ function OrganizationForm(props: OrganizationFormProps) {
                         children: 'Organization updated successfully!',
                         variant: 'success',
                     });
+                    // NOTE: Refresh the organization where it is already used as an option.
+                    // Only organizations need this: they are edited from inside an entry, and a
+                    // figure's classification is calculated from the saved options.
+                    setOrganizations((oldOrganizations) => (
+                        oldOrganizations?.some((item) => item.id === result.id) ? [result] : []
+                    ));
                     onPristineSet(true);
                     onHideAddOrganizationModal();
                 }

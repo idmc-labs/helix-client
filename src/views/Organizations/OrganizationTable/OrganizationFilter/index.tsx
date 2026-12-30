@@ -29,6 +29,10 @@ import {
     enumKeySelector,
     enumLabelSelector,
 } from '#utils/common';
+import {
+    sourceSubTypeGroupKeySelector,
+    sourceSubTypeGroupLabelSelector,
+} from '#utils/organization';
 import styles from './styles.module.css';
 
 const GET_ORGANIZATION_OPTIONS = gql`
@@ -58,17 +62,6 @@ const GET_ORGANIZATION_OPTIONS = gql`
         }
     }
 `;
-
-type SourceSubTypeOption = NonNullable<NonNullable<OrganizationOptionsQuery['sourceSubTypeList']>['results']>[number];
-
-const sourceSubTypeGroupKeySelector = (subType: SourceSubTypeOption) => (
-    subType.sourceType.id
-);
-const sourceSubTypeGroupLabelSelector = (subType: SourceSubTypeOption) => (
-    subType.sourceType.levelDisplay
-        ? `${subType.sourceType.name} (${subType.sourceType.levelDisplay})`
-        : subType.sourceType.name
-);
 
 type OrganizationFilterFields = NonNullable<OrganizationsListQueryVariables['filters']>;
 type FormType = PurgeNull<PartialForm<OrganizationFilterFields>>;

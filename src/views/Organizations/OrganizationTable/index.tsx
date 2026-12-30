@@ -126,6 +126,7 @@ const classificationColumn: TableColumn<
 > = {
     id: 'source_sub_type__source_type__level',
     title: 'Classification',
+    columnWidth: 160,
     headerCellRenderer: TableHeaderCell,
     headerCellRendererParams: {
         sortable: true,
@@ -339,6 +340,7 @@ function OrganizationTable(props: OrganizationProps) {
                 'Organization Type',
                 (item) => item.sourceSubType?.sourceType.name,
                 { sortable: true },
+                'large',
             ),
             createTextColumn<OrganizationFields, string>(
                 'source_sub_type__name',
