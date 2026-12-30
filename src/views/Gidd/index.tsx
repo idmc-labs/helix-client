@@ -1,7 +1,5 @@
 import React, {
-    useContext,
     useEffect,
-    useCallback,
     useState,
 } from 'react';
 import {
@@ -10,61 +8,33 @@ import {
     Tab,
     TabPanel,
 } from '@togglecorp/toggle-ui';
-import { getOperationName } from 'apollo-link';
 import { _cs, isDefined } from '@togglecorp/fujs';
 import {
     gql,
     useQuery,
-    useMutation,
 } from '@apollo/client';
 
 import ReportsTable from '#components/tables/ReportsTable';
 import PageHeader from '#components/PageHeader';
 import Container from '#components/Container';
-import NotificationContext from '#components/NotificationContext';
 import {
-    UpdateDataMutation,
-    UpdateDataMutationVariables,
     PendingGiddLogsQuery,
     PendingGiddLogsQueryVariables,
 } from '#generated/types';
 
 import GiddSettings from './GiddSettings';
-import StatusLogs, { STATUS_LOGS } from './StatusLogs';
-import ReleasesTable, { GIDD_RELEASE_RUNS } from './ReleasesTable';
+import StatusLogs from './StatusLogs';
+import ReleasesTable from './ReleasesTable';
 import styles from './styles.module.css';
 
-// NOTE: exporting this so that other requests can refetch this request
-export const PENDING_STATUS_LOGS = gql`
+// NOTE: PublishReleaseModal refetches this query by name
+const PENDING_STATUS_LOGS = gql`
     query PendingGiddLogs {
         giddLogs(ordering: "-triggered_at", page: 1) {
             results {
                 id
                 completedAt
                 status
-                statusDisplay
-                triggeredAt
-                triggeredBy {
-                    id
-                    fullName
-                }
-            }
-        }
-    }
-`;
-
-const statusLogsQueryName = getOperationName(STATUS_LOGS);
-const pendingStatusLogsQueryName = getOperationName(PENDING_STATUS_LOGS);
-
-const UPDATE_DATA = gql`
-    mutation UpdateData($releaseId: ID!) {
-        giddUpdateData(releaseId: $releaseId) {
-            ok
-            errors
-            result {
-                id
-                status
-                completedAt
                 statusDisplay
                 triggeredAt
                 triggeredBy {
@@ -84,11 +54,6 @@ interface GiddProps {
 
 function Gidd(props: GiddProps) {
     const { className } = props;
-
-    const {
-        notify,
-        notifyGQLError,
-    } = useContext(NotificationContext);
 
     const [activeTab, setActiveTab] = useState<GiddTab | undefined>('release');
 
@@ -125,48 +90,6 @@ function Gidd(props: GiddProps) {
             }
         },
         [allCompleted, startPolling, stopPolling],
-    );
-
-    const [
-        updateData,
-        { loading: createLoading },
-    ] = useMutation<UpdateDataMutation, UpdateDataMutationVariables>(
-        UPDATE_DATA,
-        {
-            refetchQueries: [
-                statusLogsQueryName,
-                pendingStatusLogsQueryName,
-                getOperationName(GIDD_RELEASE_RUNS),
-            ].filter(isDefined),
-            onCompleted: (response) => {
-                const { giddUpdateData: giddUpdateDataRes } = response;
-                if (!giddUpdateDataRes) {
-                    return;
-                }
-                const { errors, result } = giddUpdateDataRes;
-                if (errors) {
-                    notifyGQLError(errors);
-                }
-                if (result) {
-                    notify({
-                        children: 'GIDD update started successfully!',
-                        variant: 'success',
-                    });
-                }
-            },
-            onError: (errors) => {
-                notify({
-                    children: errors.message,
-                    variant: 'error',
-                });
-            },
-        },
-    );
-
-    const handlePublish = useCallback(
-        (releaseId: string) => {
-            updateData({ variables: { releaseId } });
-        }, [updateData],
     );
 
     return (
@@ -214,9 +137,8 @@ function Gidd(props: GiddProps) {
                     >
                         <ReleasesTable
                             className={styles.largeContainer}
-                            onPublish={handlePublish}
                             onReleaseSave={refetchPendingLogs}
-                            publishDisabled={createLoading || !allCompleted}
+                            publishDisabled={!allCompleted}
                         />
                     </TabPanel>
                     <TabPanel

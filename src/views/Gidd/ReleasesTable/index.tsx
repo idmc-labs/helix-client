@@ -13,7 +13,6 @@ import {
     Table,
     Pager,
     Button,
-    Chip,
     SortContext,
     createExpandColumn,
     useTableRowExpansion,
@@ -22,22 +21,17 @@ import {
     IoShareOutline,
     IoAdd,
     IoDownloadOutline,
-    IoInformationCircleOutline,
-    IoCheckmarkCircle,
-    IoEllipse,
 } from 'react-icons/io5';
 
 import TableMessage from '#components/TableMessage';
 import Container from '#components/Container';
 import Loading from '#components/Loading';
 import Message from '#components/Message';
-import Row from '#components/Row';
-import TextBlock from '#components/TextBlock';
-import { formatDate } from '#components/DateTime';
 import DomainContext from '#components/DomainContext';
 import NotificationContext from '#components/NotificationContext';
 import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
 import ActionCell, { ActionProps } from '#components/tableHelpers/Action';
+import QuickActionButton from '#components/QuickActionButton';
 import QuickActionConfirmButton from '#components/QuickActionConfirmButton';
 import {
     createTextColumn,
@@ -60,8 +54,12 @@ import {
     ExportGiddUpdatedDisplacementsMutationVariables,
 } from '#generated/types';
 
+import PublishReleaseModal from '../PublishReleaseModal';
 import ReleaseFormModal from '../ReleaseFormModal';
+import RunStatus, { Props as RunStatusProps } from '../RunStatus';
 import ReleaseFilter from './ReleaseFilter';
+import ReleaseName, { Props as ReleaseNameProps } from './ReleaseName';
+import ReleaseStatus, { Props as ReleaseStatusProps } from './ReleaseStatus';
 import styles from './styles.module.css';
 
 const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
@@ -109,8 +107,7 @@ const GIDD_LIVE_RELEASE = gql`
     }
 `;
 
-// NOTE: exporting so that publishing can refetch the runs
-export const GIDD_RELEASE_RUNS = gql`
+const GIDD_RELEASE_RUNS = gql`
     query GiddReleaseRuns($releases: [ID!]) {
         giddLogs(
             filters: { releases: $releases },
@@ -148,69 +145,11 @@ const GIDD_UPDATED_DISPLACEMENTS_DOWNLOAD = gql`
     }
 `;
 
-// ponytail: last run and first published are derived from the runs of the
-// visible releases, capped at the server's max page size (100). Move these to
-// fields on GiddReleaseType when the server exposes them.
-
 type ReleaseFields = NonNullable<NonNullable<GiddReleaseListQuery['giddReleases']>['results']>[number];
 type RunFields = NonNullable<NonNullable<GiddReleaseRunsQuery['giddLogs']>['results']>[number];
 
 const releaseKeySelector = (item: ReleaseFields) => item.id;
 const runKeySelector = (item: RunFields) => item.id;
-
-interface ReleaseNameProps {
-    title: string;
-    isLive: boolean;
-}
-
-function ReleaseName(props: ReleaseNameProps) {
-    const { title, isLive } = props;
-    return (
-        <div className={styles.releaseName}>
-            {title}
-            {isLive && (
-                <Chip
-                    className={styles.liveChip}
-                    variant="accent"
-                    label="Live"
-                />
-            )}
-        </div>
-    );
-}
-
-interface ReleaseStatusProps {
-    status: ReleaseFields['status'];
-    statusDisplay: string | null | undefined;
-}
-
-function ReleaseStatus(props: ReleaseStatusProps) {
-    const { status, statusDisplay } = props;
-    return (
-        <div className={styles.releaseStatus}>
-            {status === 'PUBLISHED'
-                ? <IoCheckmarkCircle className={styles.publishedIcon} />
-                : <IoEllipse className={styles.draftIcon} />}
-            {statusDisplay}
-        </div>
-    );
-}
-
-interface RunResultProps {
-    status: RunFields['status'];
-    statusDisplay: string | null | undefined;
-}
-
-function RunResult(props: RunResultProps) {
-    const { status, statusDisplay } = props;
-    if (status === 'SUCCESS') {
-        return <div className={styles.runResult}>Succeeded</div>;
-    }
-    if (status === 'FAILED') {
-        return <div className={_cs(styles.runResult, styles.failedRun)}>Failed</div>;
-    }
-    return <div className={styles.runResult}>{statusDisplay}</div>;
-}
 
 interface ReleaseSummary {
     runs: RunFields[];
@@ -220,17 +159,13 @@ interface ReleaseSummary {
 
 interface ReleasesTableProps {
     className?: string;
-    onPublish: (releaseId: string) => void;
-    // NOTE: saving the live release can start a run
     onReleaseSave: () => void;
-    // NOTE: a publish run is in progress or being started
     publishDisabled: boolean;
 }
 
 function ReleasesTable(props: ReleasesTableProps) {
     const {
         className,
-        onPublish,
         onReleaseSave,
         publishDisabled,
     } = props;
@@ -274,6 +209,13 @@ function ReleasesTable(props: ReleasesTableProps) {
         hideReleaseForm,
     ] = useModalState();
 
+    const [
+        publishModalShown,
+        publishReleaseId,
+        showPublishModal,
+        hidePublishModal,
+    ] = useModalState();
+
     const [expandedRow, setExpandedRow] = useState<string | undefined>();
 
     const handleRowExpand = useCallback(
@@ -315,6 +257,7 @@ function ReleasesTable(props: ReleasesTableProps) {
     const {
         data: runData,
         loading: runLoading,
+        error: runError,
         refetch: refetchRuns,
     } = useQuery<GiddReleaseRunsQuery, GiddReleaseRunsQueryVariables>(
         GIDD_RELEASE_RUNS,
@@ -330,8 +273,6 @@ function ReleasesTable(props: ReleasesTableProps) {
     } = useQuery<GiddLiveReleaseQuery>(GIDD_LIVE_RELEASE);
     const liveRelease = liveReleaseData?.giddLiveRelease;
 
-    // NOTE: the live release changes only when a run completes, so refetch
-    // once the publish run ends
     const wasPublishDisabled = useRef(publishDisabled);
     useEffect(
         () => {
@@ -357,7 +298,6 @@ function ReleasesTable(props: ReleasesTableProps) {
                     string,
                     ReleaseSummary,
                 ] => {
-                    // NOTE: runs are ordered newest first
                     const successes = releaseRuns.filter((run) => run.status === 'SUCCESS');
                     const firstSuccess = successes[successes.length - 1];
                     return [releaseId, {
@@ -441,8 +381,8 @@ function ReleasesTable(props: ReleasesTableProps) {
                     undefined,
                     'small',
                 ),
-                cellRenderer: RunResult,
-                cellRendererParams: (_: string, run: RunFields): RunResultProps => ({
+                cellRenderer: RunStatus,
+                cellRendererParams: (_: string, run: RunFields): RunStatusProps => ({
                     status: run.status,
                     statusDisplay: run.statusDisplay,
                 }),
@@ -475,6 +415,9 @@ function ReleasesTable(props: ReleasesTableProps) {
     const rowModifier = useTableRowExpansion<ReleaseFields, string>(
         expandedRow,
         ({ datum }) => {
+            if (runError) {
+                return <Message message="Could not load runs" />;
+            }
             const { runs } = getSummary(datum.id);
             if (runs.length <= 0) {
                 return <Message message="No runs yet" />;
@@ -547,7 +490,11 @@ function ReleasesTable(props: ReleasesTableProps) {
             createTextColumn<ReleaseFields, string>(
                 'last_run',
                 'Last run',
-                (release) => getSummary(release.id).lastRun?.statusDisplay ?? 'No runs yet',
+                (release) => (
+                    runError
+                        ? 'Could not load runs'
+                        : getSummary(release.id).lastRun?.statusDisplay ?? 'No runs yet'
+                ),
             ),
             createDateTimeColumn<ReleaseFields, string>(
                 'last_run_at',
@@ -579,9 +526,7 @@ function ReleasesTable(props: ReleasesTableProps) {
                 ActionCell,
                 (_, release) => ({
                     id: release.id,
-                    // NOTE: edit is always shown and disabled when the server locks it
                     onEdit: giddPermission?.manage_release ? showReleaseForm : undefined,
-                    // NOTE: disabled only affects edit, not the children
                     disabled: !release.canEditMetadata,
                     children: (
                         <>
@@ -599,72 +544,15 @@ function ReleasesTable(props: ReleasesTableProps) {
                                 </QuickActionConfirmButton>
                             )}
                             {release.canPublishData && giddPermission?.update_gidd_data && (
-                                <QuickActionConfirmButton
+                                <QuickActionButton
                                     name={release.id}
-                                    onConfirm={onPublish}
+                                    onClick={showPublishModal}
                                     title="Publish release"
-                                    confirmationHeader="Publish release"
-                                    confirmLabel="Publish release"
-                                    cancelLabel="Cancel"
-                                    confirmationMessage={(
-                                        <div className={styles.publishMessage}>
-                                            <Row>
-                                                <TextBlock
-                                                    label="Release"
-                                                    value={release.name}
-                                                />
-                                                <TextBlock
-                                                    label="Version"
-                                                    value={release.version}
-                                                />
-                                                <TextBlock
-                                                    label="Release date"
-                                                    value={formatDate(release.releaseDate)}
-                                                />
-                                            </Row>
-                                            <p className={styles.info}>
-                                                <IoInformationCircleOutline />
-                                                <span>
-                                                    This starts a GIDD update run for
-                                                    this release.
-                                                </span>
-                                            </p>
-                                            <p className={styles.info}>
-                                                <IoInformationCircleOutline />
-                                                <span>
-                                                    When the run succeeds, its data replaces
-                                                    the public GIDD data and this release
-                                                    becomes live.
-                                                    {liveRelease
-                                                        && liveRelease.id !== release.id && (
-                                                        ` Until then, ${liveRelease.name} (${
-                                                            liveRelease.version
-                                                        }) stays live.`
-                                                    )}
-                                                </span>
-                                            </p>
-                                            <p className={styles.info}>
-                                                <IoInformationCircleOutline />
-                                                <span>
-                                                    You can republish this release for one
-                                                    week after its first successful run.
-                                                    After that, new figures need a new
-                                                    release. You can edit its details for
-                                                    as long as it stays live.
-                                                </span>
-                                            </p>
-                                            <p className={styles.note}>
-                                                Only one publish run can run at a time.
-                                                Other publish actions are unavailable
-                                                until this one finishes.
-                                            </p>
-                                        </div>
-                                    )}
                                     disabled={publishDisabled}
                                     transparent
                                 >
                                     <IoShareOutline />
-                                </QuickActionConfirmButton>
+                                </QuickActionButton>
                             )}
                         </>
                     ),
@@ -679,16 +567,18 @@ function ReleasesTable(props: ReleasesTableProps) {
             handleRowExpand,
             expandedRow,
             getSummary,
+            runError,
             giddPermission?.manage_release,
             giddPermission?.update_gidd_data,
             showReleaseForm,
-            onPublish,
+            showPublishModal,
             publishDisabled,
             handleExport,
             exportingUpdatedDisplacements,
-            liveRelease,
         ],
     );
+
+    const releaseToPublish = releases?.find((release) => release.id === publishReleaseId);
 
     const loading = releaseLoading || runLoading;
 
@@ -754,6 +644,14 @@ function ReleasesTable(props: ReleasesTableProps) {
                     id={editableReleaseId}
                     onClose={hideReleaseForm}
                     onSuccess={handleReleaseSave}
+                />
+            )}
+            {publishModalShown && releaseToPublish && (
+                <PublishReleaseModal
+                    release={releaseToPublish}
+                    liveRelease={liveRelease}
+                    publishDisabled={publishDisabled}
+                    onClose={hidePublishModal}
                 />
             )}
         </Container>

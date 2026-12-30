@@ -82,7 +82,6 @@ const UPDATE_GIDD_RELEASE = gql`
 
 type CreateReleaseFields = CreateGiddReleaseMutationVariables['data'];
 type UpdateReleaseFields = UpdateGiddReleaseMutationVariables['data'];
-// NOTE: the server accepts the revision note only on update
 type ReleaseFormFields = CreateReleaseFields & Pick<UpdateReleaseFields, 'revisionNote'>;
 type FormType = PurgeNull<PartialForm<ReleaseFormFields>>;
 
@@ -92,16 +91,12 @@ type FormSchemaFields = ReturnType<FormSchema['fields']>;
 const versionPlaceholder = '[version]';
 const releaseDatePlaceholder = '[release date]';
 
-// NOTE: the exports publish the citation, so generated placeholders must be
-// filled before saving
 function citationPlaceholderCondition(citation: string | null | undefined) {
     return citation?.includes(versionPlaceholder) || citation?.includes(releaseDatePlaceholder)
         ? `Replace ${versionPlaceholder} and ${releaseDatePlaceholder} before saving`
         : undefined;
 }
 
-// NOTE: isVisibleInGidd is not part of the form; a release stays hidden
-// until it is published
 const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         name: [requiredStringCondition],
@@ -113,7 +108,6 @@ const schema: FormSchema = {
     }),
 };
 
-// Auto-generate function that is also used for the hint
 function generateCitation(version?: string | undefined, releaseDate?: string | undefined) {
     const date = releaseDate
         ? getDateFromDateString(releaseDate).toLocaleDateString(
@@ -129,7 +123,6 @@ const defaultFormValues: PartialForm<FormType> = {
 };
 
 interface Props {
-    // NOTE: create a new draft release when id is not set
     id?: string;
     onClose: () => void;
     onSuccess: () => void;
@@ -156,7 +149,11 @@ function ReleaseFormModal(props: Props) {
         notifyGQLError,
     } = useContext(NotificationContext);
 
-    const { loading: releaseLoading } = useQuery<
+    const {
+        data: releaseData,
+        loading: releaseLoading,
+        error: releaseError,
+    } = useQuery<
         GiddReleaseForEditQuery,
         GiddReleaseForEditQueryVariables
     >(GIDD_RELEASE_FOR_EDIT, {
@@ -240,7 +237,19 @@ function ReleaseFormModal(props: Props) {
         },
     );
 
-    const loading = releaseLoading || createLoading || updateLoading;
+    const saving = createLoading || updateLoading;
+    const loading = releaseLoading || saving;
+    const loadFailed = !!releaseError || (!!releaseData && !releaseData.giddRelease);
+    const disabled = loading || loadFailed;
+
+    const handleClose = useCallback(
+        () => {
+            if (!saving) {
+                onClose();
+            }
+        },
+        [saving, onClose],
+    );
 
     const autoGenerateCitation = useCallback(
         () => onValueChange(
@@ -257,15 +266,12 @@ function ReleaseFormModal(props: Props) {
             if (result.errored) {
                 return;
             }
-            // NOTE: validate sets empty fields to null, and the server refuses
-            // the revision note on create even when it is null
             const { revisionNote, ...commonFields } = result.value as ReleaseFormFields;
             if (id) {
                 updateRelease({
                     variables: {
                         data: {
                             ...commonFields,
-                            // NOTE: null clears the note, undefined would keep the old one
                             revisionNote: revisionNote ?? null,
                             id,
                         },
@@ -282,22 +288,23 @@ function ReleaseFormModal(props: Props) {
         <Modal
             className={styles.modal}
             heading={id ? 'Edit release' : 'New release'}
-            onClose={onClose}
+            onClose={handleClose}
+            closeButtonHidden={saving}
             size="large"
             freeHeight
             footer={(
                 <FormActions>
                     <Button
                         name={undefined}
-                        onClick={onClose}
-                        disabled={loading}
+                        onClick={handleClose}
+                        disabled={saving}
                     >
                         Cancel
                     </Button>
                     <Button
                         name={undefined}
                         variant="primary"
-                        disabled={loading}
+                        disabled={disabled}
                         onClick={handleSubmit}
                     >
                         {id ? 'Save' : 'Save draft'}
@@ -308,7 +315,9 @@ function ReleaseFormModal(props: Props) {
             {loading && <Loading absolute />}
             <div className={styles.form}>
                 <NonFieldError>
-                    {error?.$internal}
+                    {loadFailed
+                        ? 'Could not load the release. Close this form and try again.'
+                        : error?.$internal}
                 </NonFieldError>
                 <Row>
                     <TextInput
@@ -317,7 +326,7 @@ function ReleaseFormModal(props: Props) {
                         value={value.name}
                         onChange={onValueChange}
                         error={error?.fields?.name}
-                        disabled={loading}
+                        disabled={disabled}
                         hint="Internal label that identifies the release in lists. Not published."
                     />
                     <TextInput
@@ -326,7 +335,7 @@ function ReleaseFormModal(props: Props) {
                         value={value.version}
                         onChange={onValueChange}
                         error={error?.fields?.version}
-                        disabled={loading}
+                        disabled={disabled}
                         hint="Free text, for example 2026 or 2026.1. The changelog publishes this."
                     />
                     <DateInput
@@ -335,7 +344,7 @@ function ReleaseFormModal(props: Props) {
                         value={value.releaseDate}
                         onChange={onValueChange}
                         error={error?.fields?.releaseDate}
-                        disabled={loading}
+                        disabled={disabled}
                         hint="The date IDMC announces the release."
                     />
                 </Row>
@@ -345,7 +354,7 @@ function ReleaseFormModal(props: Props) {
                     value={value.notes}
                     onChange={onValueChange}
                     error={error?.fields?.notes}
-                    disabled={loading}
+                    disabled={disabled}
                     hint="Notes for this release only. The public changelog is built from the notes of every release."
                 />
                 <TextArea
@@ -354,13 +363,13 @@ function ReleaseFormModal(props: Props) {
                     value={value.citation}
                     onChange={onValueChange}
                     error={error?.fields?.citation}
-                    disabled={loading}
+                    disabled={disabled}
                     hint={`The exports publish this citation. Recommended: ${generateCitation()}`}
                     actions={(
                         <Button
                             name={undefined}
                             onClick={autoGenerateCitation}
-                            disabled={loading}
+                            disabled={disabled}
                             transparent
                             title="Generate Citation"
                         >
@@ -375,7 +384,7 @@ function ReleaseFormModal(props: Props) {
                         value={value.revisionNote}
                         onChange={onValueChange}
                         error={error?.fields?.revisionNote}
-                        disabled={loading}
+                        disabled={disabled}
                         hint="Optional paragraph that introduces the revised figures in the exports."
                     />
                 )}

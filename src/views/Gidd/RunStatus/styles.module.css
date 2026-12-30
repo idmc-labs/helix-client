@@ -1,0 +1,18 @@
+.run-status {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-small);
+
+    .success-icon {
+        color: var(--color-success);
+    }
+
+    .failed-icon {
+        color: var(--color-danger);
+    }
+
+    .pending-icon {
+        color: var(--color-text-label);
+        font-size: var(--font-size-extra-small);
+    }
+}

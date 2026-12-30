@@ -6,11 +6,6 @@ import {
     Pager,
     SortContext,
 } from '@togglecorp/toggle-ui';
-import {
-    IoCheckmarkCircle,
-    IoCloseCircle,
-    IoEllipse,
-} from 'react-icons/io5';
 
 import Container from '#components/Container';
 import Loading from '#components/Loading';
@@ -31,11 +26,11 @@ import {
     StatusLogsQueryVariables,
 } from '#generated/types';
 
+import RunStatus, { Props as RunStatusProps } from '../RunStatus';
 import StatusLogFilter from './StatusLogFilter';
 import styles from './styles.module.css';
 
-// NOTE: exporting so that publishing can refetch the logs
-export const STATUS_LOGS = gql`
+const STATUS_LOGS = gql`
     query StatusLogs(
         $ordering: String,
         $page: Int,
@@ -73,29 +68,6 @@ type StatusLogFields = NonNullable<NonNullable<StatusLogsQuery['giddLogs']>['res
 type StatusLogFilters = NonNullable<StatusLogsQueryVariables['filters']>;
 
 const keySelector = (item: StatusLogFields) => item.id;
-
-interface LogStatusProps {
-    status: StatusLogFields['status'];
-    statusDisplay: string | null | undefined;
-}
-
-function LogStatus(props: LogStatusProps) {
-    const { status, statusDisplay } = props;
-    let icon;
-    if (status === 'SUCCESS') {
-        icon = <IoCheckmarkCircle className={styles.successIcon} />;
-    } else if (status === 'FAILED') {
-        icon = <IoCloseCircle className={styles.failedIcon} />;
-    } else {
-        icon = <IoEllipse className={styles.pendingIcon} />;
-    }
-    return (
-        <div className={styles.logStatus}>
-            {icon}
-            {statusDisplay}
-        </div>
-    );
-}
 
 interface StatusLogsProps {
     className?: string;
@@ -168,8 +140,8 @@ function StatusLogs(props: StatusLogsProps) {
                     undefined,
                     'small',
                 ),
-                cellRenderer: LogStatus,
-                cellRendererParams: (_: string, item: StatusLogFields): LogStatusProps => ({
+                cellRenderer: RunStatus,
+                cellRendererParams: (_: string, item: StatusLogFields): RunStatusProps => ({
                     status: item.status,
                     statusDisplay: item.statusDisplay,
                 }),

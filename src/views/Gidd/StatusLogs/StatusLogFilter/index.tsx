@@ -51,7 +51,6 @@ type FormType = PurgeNull<PartialForm<StatusLogFilterFields>>;
 type FormSchema = ObjectSchema<FormType>
 type FormSchemaFields = ReturnType<FormSchema['fields']>;
 
-// NOTE: the server filters triggered at by a single day, not a range
 const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         releases: [],
@@ -92,7 +91,6 @@ function StatusLogFilter(props: StatusLogFilterProps) {
         error: optionsError,
     } = useQuery<StatusLogFilterOptionsQuery>(STATUS_LOG_FILTER_OPTIONS);
 
-    // NOTE: Set the form value when initialFilter and currentFilter is changed on parent
     useEffect(
         () => {
             if (initialFilter === currentFilter) {
