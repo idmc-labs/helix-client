@@ -50,6 +50,12 @@ const GET_ORGANIZATION_OPTIONS = gql`
                 description
             }
         }
+        classificationList: __type(name: "SOURCE_TYPE_CLASSIFICATION") {
+            enumValues {
+                name
+                description
+            }
+        }
     }
 `;
 
@@ -75,6 +81,7 @@ const schema: FormSchema = {
         search: [],
         countries: [arrayCondition],
         organizationKinds: [arrayCondition],
+        sourceTypeClassifications: [arrayCondition],
         categories: [arrayCondition],
     }),
 };
@@ -123,6 +130,7 @@ function OrganizationFilter(props: OrganizationFilterProps) {
 
     const organizationKindList = organizationOptions?.organizationKindList?.results;
     const organizationCategoryList = organizationOptions?.organizationCategoryList?.enumValues;
+    const classificationList = organizationOptions?.classificationList?.enumValues;
 
     const onResetFilters = useCallback(
         () => {
@@ -180,6 +188,18 @@ function OrganizationFilter(props: OrganizationFilterProps) {
                     groupKeySelector={organizationKindGroupKeySelector}
                     groupLabelSelector={organizationKindGroupLabelSelector}
                     grouped
+                />
+                <MultiSelectInput
+                    className={styles.input}
+                    label="Classifications"
+                    name="sourceTypeClassifications"
+                    options={classificationList}
+                    value={value.sourceTypeClassifications}
+                    keySelector={enumKeySelector}
+                    labelSelector={enumLabelSelector}
+                    onChange={onValueChange}
+                    error={error?.fields?.sourceTypeClassifications?.$internal}
+                    disabled={organizationOptionsLoading || !!organizationOptionsError}
                 />
                 <MultiSelectInput
                     className={styles.input}
