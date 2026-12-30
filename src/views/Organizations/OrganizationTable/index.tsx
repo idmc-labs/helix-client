@@ -9,6 +9,9 @@ import {
     SortContext,
     ConfirmButton,
     createYesNoColumn,
+    TableColumn,
+    TableHeaderCell,
+    TableHeaderCellProps,
 } from '@togglecorp/toggle-ui';
 import { getOperationName } from 'apollo-link';
 
@@ -19,6 +22,7 @@ import {
     createActionColumn,
     createDateColumn,
 } from '#components/tableHelpers';
+import SymbolCell, { SymbolCellProps } from '#components/tableHelpers/SymbolCell';
 import Container from '#components/Container';
 import NotificationContext from '#components/NotificationContext';
 import Loading from '#components/Loading';
@@ -67,6 +71,8 @@ const GET_ORGANIZATIONS_LIST = gql`
                     sourceType {
                         id
                         name
+                        level
+                        levelDisplay
                     }
                 }
                 category
@@ -111,6 +117,25 @@ const ORGANIZATION_DOWNLOAD = gql`
 type OrganizationFields = NonNullable<NonNullable<OrganizationsListQuery['organizationList']>['results']>[number];
 
 const keySelector = (item: OrganizationFields) => item.id;
+
+const classificationColumn: TableColumn<
+    OrganizationFields,
+    string,
+    SymbolCellProps,
+    TableHeaderCellProps
+> = {
+    id: 'organization_kind__source_type__level',
+    title: 'Classification',
+    headerCellRenderer: TableHeaderCell,
+    headerCellRendererParams: {
+        sortable: true,
+    },
+    cellRenderer: SymbolCell,
+    cellRendererParams: (_, datum) => ({
+        level: datum.organizationKind?.sourceType.level,
+        label: datum.organizationKind?.sourceType.levelDisplay,
+    }),
+};
 
 interface OrganizationProps {
     className?: string;
@@ -322,6 +347,7 @@ function OrganizationTable(props: OrganizationProps) {
                 { sortable: true },
                 'large',
             ),
+            classificationColumn,
             createYesNoColumn<OrganizationFields, string>(
                 'deleted_on',
                 'Archived',
