@@ -119,9 +119,9 @@ jobs:
           REACT_APP_HCATPCHA_SITEKEY: "ea149ce6-aa20-4348-a882-ba92cfe4ade2"
           REACT_APP_GOOGLE_ANALYTICS_ID: "G-85Y8J3LDGL"
           # Overwrite
-          REACT_APP_GRAPHQL_ENDPOINT: "https://helix-api.staging.idmcdb.org/graphql"
-          REACT_APP_GRAPHIQL_ENDPOINT: "https://helix-api.staging.idmcdb.org/graphiql"
-          REACT_APP_SWAGGER_ENDPOINT:  "https://helix-api.staging.idmcdb.org/external-api/"
+          REACT_APP_GRAPHQL_ENDPOINT: "https://helix-tools-api-staging.idmcdb.org/graphql"
+          REACT_APP_GRAPHIQL_ENDPOINT: "https://helix-tools-api-staging.idmcdb.org/graphiql"
+          REACT_APP_SWAGGER_ENDPOINT:  "https://helix-tools-api-staging.idmcdb.org/external-api/"
 
       - name: 🤞 Run Build 🧪 (Helix-PROD)
         if: github.ref == 'refs/heads/deploy'
@@ -156,7 +156,7 @@ jobs:
     secrets: inherit
     with:
       GH_ENVIRONMENT_NAME: idmc-staging
-      GH_ENVIRONMENT_URL: https://helix.staging.idmcdb.org
+      GH_ENVIRONMENT_URL: https://helix.staging.tools.idmcdb.org
       ARTIFACT_NAME: helix-idmc-staging
 
   helix_prod_deploy:
