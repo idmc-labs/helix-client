@@ -76,7 +76,7 @@ const EXTRACTION_FILTER = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {
@@ -93,7 +93,7 @@ const EXTRACTION_FILTER = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {

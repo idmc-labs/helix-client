@@ -33,7 +33,7 @@ export const ORGANIZATION = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {
@@ -60,7 +60,7 @@ function labelSelector(org: OrganizationOption) {
         ? `${org.name} - ${countries}`
         : org.name;
 
-    const level = org.organizationKind?.sourceType?.levelDisplay;
+    const level = org.sourceSubType?.sourceType?.levelDisplay;
 
     return level
         ? `${label} (${level})`

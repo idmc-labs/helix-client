@@ -33,7 +33,7 @@ import styles from './styles.module.css';
 
 const GET_ORGANIZATION_OPTIONS = gql`
     query OrganizationOptions {
-        organizationKindList(pageSize: 100) {
+        sourceSubTypeList(pageSize: 100) {
             results {
                 id
                 name
@@ -59,15 +59,15 @@ const GET_ORGANIZATION_OPTIONS = gql`
     }
 `;
 
-type OrganizationKindOption = NonNullable<NonNullable<OrganizationOptionsQuery['organizationKindList']>['results']>[number];
+type SourceSubTypeOption = NonNullable<NonNullable<OrganizationOptionsQuery['sourceSubTypeList']>['results']>[number];
 
-const organizationKindGroupKeySelector = (kind: OrganizationKindOption) => (
-    kind.sourceType.id
+const sourceSubTypeGroupKeySelector = (subType: SourceSubTypeOption) => (
+    subType.sourceType.id
 );
-const organizationKindGroupLabelSelector = (kind: OrganizationKindOption) => (
-    kind.sourceType.levelDisplay
-        ? `${kind.sourceType.name} (${kind.sourceType.levelDisplay})`
-        : kind.sourceType.name
+const sourceSubTypeGroupLabelSelector = (subType: SourceSubTypeOption) => (
+    subType.sourceType.levelDisplay
+        ? `${subType.sourceType.name} (${subType.sourceType.levelDisplay})`
+        : subType.sourceType.name
 );
 
 type OrganizationFilterFields = NonNullable<OrganizationsListQueryVariables['filters']>;
@@ -80,7 +80,7 @@ const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         search: [],
         countries: [arrayCondition],
-        organizationKinds: [arrayCondition],
+        sourceSubTypes: [arrayCondition],
         sourceTypeClassifications: [arrayCondition],
         categories: [arrayCondition],
     }),
@@ -128,7 +128,7 @@ function OrganizationFilter(props: OrganizationFilterProps) {
         error: organizationOptionsError,
     } = useQuery<OrganizationOptionsQuery>(GET_ORGANIZATION_OPTIONS);
 
-    const organizationKindList = organizationOptions?.organizationKindList?.results;
+    const sourceSubTypeList = organizationOptions?.sourceSubTypeList?.results;
     const organizationCategoryList = organizationOptions?.organizationCategoryList?.enumValues;
     const classificationList = organizationOptions?.classificationList?.enumValues;
 
@@ -177,16 +177,16 @@ function OrganizationFilter(props: OrganizationFilterProps) {
                 <MultiSelectInput
                     className={styles.input}
                     label="Organization Types"
-                    name="organizationKinds"
-                    options={organizationKindList}
-                    value={value.organizationKinds}
+                    name="sourceSubTypes"
+                    options={sourceSubTypeList}
+                    value={value.sourceSubTypes}
                     keySelector={basicEntityKeySelector}
                     labelSelector={basicEntityLabelSelector}
                     onChange={onValueChange}
-                    error={error?.fields?.organizationKinds?.$internal}
+                    error={error?.fields?.sourceSubTypes?.$internal}
                     disabled={organizationOptionsLoading || !!organizationOptionsError}
-                    groupKeySelector={organizationKindGroupKeySelector}
-                    groupLabelSelector={organizationKindGroupLabelSelector}
+                    groupKeySelector={sourceSubTypeGroupKeySelector}
+                    groupLabelSelector={sourceSubTypeGroupLabelSelector}
                     grouped
                 />
                 <MultiSelectInput

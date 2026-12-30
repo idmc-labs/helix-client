@@ -30,7 +30,7 @@ function labelSelector(org: OrganizationOption) {
         ? `${org.name} - ${countries}`
         : org.name;
 
-    const level = org.organizationKind?.sourceType?.levelDisplay;
+    const level = org.sourceSubType?.sourceType?.levelDisplay;
 
     return level
         ? `${label} (${level})`

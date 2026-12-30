@@ -65,7 +65,7 @@ const GET_ORGANIZATIONS_LIST = gql`
                 createdAt
                 deletedOn
                 shortName
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {
@@ -124,7 +124,7 @@ const classificationColumn: TableColumn<
     SymbolCellProps,
     TableHeaderCellProps
 > = {
-    id: 'organization_kind__source_type__level',
+    id: 'source_sub_type__source_type__level',
     title: 'Classification',
     headerCellRenderer: TableHeaderCell,
     headerCellRendererParams: {
@@ -132,8 +132,8 @@ const classificationColumn: TableColumn<
     },
     cellRenderer: SymbolCell,
     cellRendererParams: (_, datum) => ({
-        level: datum.organizationKind?.sourceType.level,
-        label: datum.organizationKind?.sourceType.levelDisplay,
+        level: datum.sourceSubType?.sourceType.level,
+        label: datum.sourceSubType?.sourceType.levelDisplay,
     }),
 };
 
@@ -335,15 +335,15 @@ function OrganizationTable(props: OrganizationProps) {
                 'large',
             ),
             createTextColumn<OrganizationFields, string>(
-                'organization_kind__source_type__name',
+                'source_sub_type__source_type__name',
                 'Organization Type',
-                (item) => item.organizationKind?.sourceType.name,
+                (item) => item.sourceSubType?.sourceType.name,
                 { sortable: true },
             ),
             createTextColumn<OrganizationFields, string>(
-                'organization_kind__name',
+                'source_sub_type__name',
                 'Organization Subtype',
-                (item) => item.organizationKind?.name,
+                (item) => item.sourceSubType?.name,
                 { sortable: true },
                 'large',
             ),

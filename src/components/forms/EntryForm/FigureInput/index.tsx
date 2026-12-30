@@ -861,7 +861,7 @@ function FigureInput(props: FigureInputProps) {
     const sourceTypeClassification = useMemo(
         () => {
             const sourceTypes = selectedSources
-                ?.map((item) => item.organizationKind?.sourceType)
+                ?.map((item) => item.sourceSubType?.sourceType)
                 .filter(isDefined);
             return classificationsFromLowest
                 .map((level) => sourceTypes?.find((item) => item.level === level))

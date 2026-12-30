@@ -211,7 +211,7 @@ const REPORT = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {
@@ -228,7 +228,7 @@ const REPORT = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {

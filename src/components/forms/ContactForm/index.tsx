@@ -152,7 +152,7 @@ const CONTACT = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
                     sourceType {
