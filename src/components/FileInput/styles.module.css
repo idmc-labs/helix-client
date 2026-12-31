@@ -1,0 +1,57 @@
+.file-input {
+    display: flex;
+    position: relative;
+    align-items: center;
+    flex-direction: column;
+    justify-content: center;
+    transition: var(--duration-transition-fast) border-color ease-out, var(--duration-transition-fast) background-color ease-out;
+    border: var(--width-separator-thin) dashed var(--color-text-label);
+    border-radius: var(--radius-card);
+    background-color: var(--color-foreground);
+    padding: var(--spacing-large);
+    min-height: 7rem;
+
+    &.selected {
+        flex-direction: row;
+        border-style: solid;
+        border-color: var(--color-separator);
+        gap: var(--spacing-large-medium);
+    }
+
+    &.dragging {
+        border-color: var(--color-accent);
+        background-color: var(--tui-color-background-input-section-light);
+    }
+
+    .hint {
+        font-size: var(--font-size-small-medium);
+    }
+
+    .clear-button {
+        position: absolute;
+        top: var(--spacing-extra-small);
+        right: var(--spacing-extra-small);
+        font-size: var(--font-size-large);
+    }
+
+    .icon {
+        flex-shrink: 0;
+        font-size: var(--font-size-extra-large);
+    }
+
+    .details {
+        flex-grow: 1;
+        min-width: 0;
+    }
+
+    .name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-weight: var(--font-weight-bold);
+    }
+
+    .size {
+        font-size: var(--font-size-small-medium);
+    }
+}
