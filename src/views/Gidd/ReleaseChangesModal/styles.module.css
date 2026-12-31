@@ -1,0 +1,34 @@
+/* NOTE: the table needs more room than the large modal has */
+.modal {
+    --tui-width-modal-large: min(1000px, 96vw);
+    --tui-height-modal-large: 80vh;
+}
+
+.body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-large);
+
+    .label {
+        margin-bottom: var(--spacing-small);
+        color: var(--color-text-label);
+    }
+
+    /* NOTE: a long note scrolls so that it does not push the table down */
+    .note {
+        border-left: 3px solid var(--color-separator);
+        padding-left: var(--spacing-medium);
+        max-height: 120px;
+        overflow-y: auto;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .table-section {
+        position: relative;
+        flex-basis: 0;
+        flex-grow: 1;
+        min-height: 240px;
+    }
+}

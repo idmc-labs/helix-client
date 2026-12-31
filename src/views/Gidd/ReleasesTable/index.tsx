@@ -6,8 +6,7 @@ import React, {
     useRef,
     useState,
 } from 'react';
-import { gql, useQuery, useMutation } from '@apollo/client';
-import { getOperationName } from 'apollo-link';
+import { gql, useQuery } from '@apollo/client';
 import { _cs, isDefined, listToGroupList } from '@togglecorp/fujs';
 import {
     Table,
@@ -18,9 +17,9 @@ import {
     useTableRowExpansion,
 } from '@togglecorp/toggle-ui';
 import {
+    IoEyeOutline,
     IoShareOutline,
     IoAdd,
-    IoDownloadOutline,
 } from 'react-icons/io5';
 
 import TableMessage from '#components/TableMessage';
@@ -29,14 +28,12 @@ import Loading from '#components/Loading';
 import Message from '#components/Message';
 import { formatDate } from '#components/DateTime';
 import DomainContext from '#components/DomainContext';
-import NotificationContext from '#components/NotificationContext';
-import { DOWNLOADS_COUNT } from '#components/Navbar/Downloads';
 import ActionCell, { ActionProps } from '#components/tableHelpers/Action';
 import QuickActionButton from '#components/QuickActionButton';
-import QuickActionConfirmButton from '#components/QuickActionConfirmButton';
 import {
     createTextColumn,
     createDateColumn,
+    createDateTimeColumn,
     createCustomActionColumn,
     EXPAND_COLUMN_WIDTH,
 } from '#components/tableHelpers';
@@ -50,21 +47,17 @@ import {
     GiddReleaseRunsQuery,
     GiddReleaseRunsQueryVariables,
     GiddLiveReleaseQuery,
-    GiddStatusLogTypeEnum,
-    ExportGiddUpdatedDisplacementsMutation,
-    ExportGiddUpdatedDisplacementsMutationVariables,
 } from '#generated/types';
 
 import PublishReleaseModal from '../PublishReleaseModal';
+import PublishStatus, { Props as PublishStatusProps } from '../PublishStatus';
+import ReleaseChangesModal from '../ReleaseChangesModal';
 import ReleaseFormModal from '../ReleaseFormModal';
-import LastPublishAttempt, { Props as LastPublishAttemptProps } from './LastPublishAttempt';
+import ReleaseName, { Props as ReleaseNameProps } from '../ReleaseName';
 import PublishHistory from './PublishHistory';
+import ReleaseChanges, { Props as ReleaseChangesProps } from './ReleaseChanges';
 import ReleaseFilter from './ReleaseFilter';
-import ReleaseName, { Props as ReleaseNameProps } from './ReleaseName';
-import ReleaseStatus, { Props as ReleaseStatusProps } from './ReleaseStatus';
 import styles from './styles.module.css';
-
-const downloadsCountQueryName = getOperationName(DOWNLOADS_COUNT);
 
 const GIDD_RELEASE_LIST = gql`
     query GiddReleaseList(
@@ -86,10 +79,16 @@ const GIDD_RELEASE_LIST = gql`
                 version
                 releaseDate
                 isLive
+                isVisibleInGidd
                 status
                 statusDisplay
                 canEditMetadata
                 canPublishData
+                canEditRevisions
+                revisionNote
+                revisions {
+                    id
+                }
                 createdBy {
                     id
                     fullName
@@ -134,56 +133,34 @@ const GIDD_RELEASE_RUNS = gql`
     }
 `;
 
-const GIDD_UPDATED_DISPLACEMENTS_DOWNLOAD = gql`
-    mutation ExportGiddUpdatedDisplacements(
-        $filters: UpdatedDisplacementExportFilterDataInputType!,
-    ) {
-        exportGiddUpdatedDisplacements(
-            filters: $filters,
-        ) {
-            errors
-            ok
-        }
-    }
-`;
-
 type ReleaseFields = NonNullable<NonNullable<GiddReleaseListQuery['giddReleases']>['results']>[number];
-type RunFields = NonNullable<NonNullable<GiddReleaseRunsQuery['giddLogs']>['results']>[number];
 
 const releaseKeySelector = (item: ReleaseFields) => item.id;
 
-const attemptLabels: Record<GiddStatusLogTypeEnum, string> = {
-    SUCCESS: 'Succeeded',
-    FAILED: 'Failed',
-    PENDING: 'In progress',
-};
-
-interface ReleaseSummary {
-    runs: RunFields[];
-    lastRun: RunFields | undefined;
-    firstSuccess: RunFields | undefined;
-}
-
 interface ReleasesTableProps {
     className?: string;
-    onReleaseSave: () => void;
     publishDisabled: boolean;
 }
 
 function ReleasesTable(props: ReleasesTableProps) {
     const {
         className,
-        onReleaseSave,
         publishDisabled,
     } = props;
 
     const { user } = useContext(DomainContext);
     const giddPermission = user?.permissions?.gidd;
+    const canManageRelease = !!giddPermission?.manage_release;
 
-    const {
-        notify,
-        notifyGQLError,
-    } = useContext(NotificationContext);
+    const canEditDetails = useCallback(
+        (release: ReleaseFields) => canManageRelease && release.canEditMetadata,
+        [canManageRelease],
+    );
+
+    const canEditChanges = useCallback(
+        (release: ReleaseFields) => canManageRelease && release.canEditRevisions,
+        [canManageRelease],
+    );
 
     const {
         page,
@@ -221,6 +198,13 @@ function ReleasesTable(props: ReleasesTableProps) {
         publishReleaseId,
         showPublishModal,
         hidePublishModal,
+    ] = useModalState();
+
+    const [
+        changesModalShown,
+        changesReleaseId,
+        showChangesModal,
+        hideChangesModal,
     ] = useModalState();
 
     const [expandedRow, setExpandedRow] = useState<string | undefined>();
@@ -293,89 +277,12 @@ function ReleasesTable(props: ReleasesTableProps) {
         [publishDisabled, refetchReleases, refetchRuns, refetchLiveRelease],
     );
 
-    const summaryByRelease = useMemo(
-        () => {
-            const runs = runData?.giddLogs?.results ?? [];
-            const grouped = listToGroupList(
-                runs.filter((run) => isDefined(run.release)),
-                (run) => run.release?.id as string,
-            );
-            return Object.fromEntries(
-                Object.entries(grouped).map(([releaseId, releaseRuns]): [
-                    string,
-                    ReleaseSummary,
-                ] => {
-                    const successes = releaseRuns.filter((run) => run.status === 'SUCCESS');
-                    const firstSuccess = successes[successes.length - 1];
-                    return [releaseId, {
-                        runs: releaseRuns,
-                        lastRun: releaseRuns[0],
-                        firstSuccess,
-                    }];
-                }),
-            );
-        },
+    const runsByRelease = useMemo(
+        () => listToGroupList(
+            runData?.giddLogs?.results?.filter((run) => isDefined(run.release)) ?? [],
+            (run) => run.release?.id as string,
+        ),
         [runData],
-    );
-
-    const getSummary = useCallback(
-        (releaseId: string): ReleaseSummary => summaryByRelease[releaseId] ?? {
-            runs: [],
-            lastRun: undefined,
-            firstSuccess: undefined,
-        },
-        [summaryByRelease],
-    );
-
-    const handleReleaseSave = useCallback(
-        () => {
-            refetchReleases();
-            refetchRuns();
-            refetchLiveRelease();
-            onReleaseSave();
-        },
-        [refetchReleases, refetchRuns, refetchLiveRelease, onReleaseSave],
-    );
-
-    const [
-        exportUpdatedDisplacements,
-        { loading: exportingUpdatedDisplacements },
-    ] = useMutation<
-        ExportGiddUpdatedDisplacementsMutation,
-        ExportGiddUpdatedDisplacementsMutationVariables
-    >(
-        GIDD_UPDATED_DISPLACEMENTS_DOWNLOAD,
-        {
-            refetchQueries: downloadsCountQueryName ? [downloadsCountQueryName] : undefined,
-            onCompleted: (response) => {
-                const { exportGiddUpdatedDisplacements: exportResponse } = response;
-                if (!exportResponse) {
-                    return;
-                }
-                const { errors, ok } = exportResponse;
-                if (errors) {
-                    notifyGQLError(errors);
-                }
-                if (ok) {
-                    notify({
-                        children: 'Export started successfully!',
-                    });
-                }
-            },
-            onError: (error) => {
-                notify({
-                    children: error.message,
-                    variant: 'error',
-                });
-            },
-        },
-    );
-
-    const handleExport = useCallback(
-        () => {
-            exportUpdatedDisplacements({ variables: { filters: {} } });
-        },
-        [exportUpdatedDisplacements],
     );
 
     const rowModifier = useTableRowExpansion<ReleaseFields, string>(
@@ -384,8 +291,8 @@ function ReleasesTable(props: ReleasesTableProps) {
             if (runError) {
                 return <Message message="Could not load publish history" />;
             }
-            const { runs } = getSummary(datum.id);
-            if (runs.length <= 0) {
+            const runs = runsByRelease[datum.id];
+            if (!runs) {
                 return <Message message="Not published yet" />;
             }
             return <PublishHistory attempts={runs} />;
@@ -406,9 +313,9 @@ function ReleasesTable(props: ReleasesTableProps) {
                     },
                 ),
                 cellRendererParams: (rowId: string) => ({
-                    className: getSummary(rowId).runs.length <= 0
-                        ? styles.hiddenExpandButton
-                        : undefined,
+                    className: runsByRelease[rowId]
+                        ? undefined
+                        : styles.hiddenExpandButton,
                     rowId,
                     onClick: handleRowExpand,
                     expanded: rowId === expandedRow,
@@ -449,10 +356,26 @@ function ReleasesTable(props: ReleasesTableProps) {
                     undefined,
                     'medium',
                 ),
-                cellRenderer: ReleaseStatus,
-                cellRendererParams: (_: string, release: ReleaseFields): ReleaseStatusProps => ({
+                cellRenderer: PublishStatus,
+                cellRendererParams: (_: string, release: ReleaseFields): PublishStatusProps => ({
                     status: release.status,
                     statusDisplay: release.statusDisplay,
+                }),
+            },
+            {
+                ...createTextColumn<ReleaseFields, string>(
+                    'changes',
+                    'Changes',
+                    () => undefined,
+                    undefined,
+                    'medium-large',
+                ),
+                cellRenderer: ReleaseChanges,
+                cellRendererParams: (_: string, release: ReleaseFields): ReleaseChangesProps => ({
+                    releaseId: release.id,
+                    count: release.revisions.length,
+                    canEdit: canEditChanges(release),
+                    onClick: showChangesModal,
                 }),
             },
             {
@@ -463,27 +386,32 @@ function ReleasesTable(props: ReleasesTableProps) {
                     undefined,
                     'medium-large',
                 ),
-                cellRenderer: LastPublishAttempt,
-                cellRendererParams: (
-                    _: string,
-                    release: ReleaseFields,
-                ): LastPublishAttemptProps => {
+                cellRenderer: PublishStatus,
+                cellRendererParams: (_: string, release: ReleaseFields): PublishStatusProps => {
                     if (runError) {
-                        return { label: 'Could not load', date: undefined };
+                        return { status: undefined, statusDisplay: 'Could not load' };
                     }
-                    const { lastRun } = getSummary(release.id);
+                    const lastRun = runsByRelease[release.id]?.[0];
                     if (!lastRun) {
                         return {
-                            label: release.status === 'DRAFT' ? 'Not published yet' : '-',
-                            date: undefined,
+                            status: undefined,
+                            statusDisplay: release.status === 'DRAFT' ? 'Not published yet' : '-',
                         };
                     }
                     return {
-                        label: lastRun.status ? attemptLabels[lastRun.status] : '-',
-                        date: lastRun.completedAt ?? lastRun.triggeredAt,
+                        status: lastRun.status,
+                        statusDisplay: lastRun.statusDisplay,
                     };
                 },
             },
+            createDateTimeColumn<ReleaseFields, string>(
+                'last_attempt_date',
+                'Last attempt date',
+                (release) => {
+                    const lastRun = runsByRelease[release.id]?.[0];
+                    return lastRun?.completedAt ?? lastRun?.triggeredAt;
+                },
+            ),
             createTextColumn<ReleaseFields, string>(
                 'created_by',
                 'Created by',
@@ -496,7 +424,10 @@ function ReleasesTable(props: ReleasesTableProps) {
                     if (runError) {
                         return 'Could not load';
                     }
-                    const { firstSuccess } = getSummary(release.id);
+                    // NOTE: runs are sorted from latest to oldest
+                    const firstSuccess = runsByRelease[release.id]
+                        ?.filter((run) => run.status === 'SUCCESS')
+                        .pop();
                     if (!firstSuccess) {
                         return '-';
                     }
@@ -511,60 +442,61 @@ function ReleasesTable(props: ReleasesTableProps) {
             ),
             createCustomActionColumn<ReleaseFields, string, ActionProps>(
                 ActionCell,
-                (_, release) => ({
-                    id: release.id,
-                    onEdit: giddPermission?.manage_release ? showReleaseForm : undefined,
-                    disabled: !release.canEditMetadata,
-                    children: (
-                        <>
-                            {release.canPublishData && (
-                                <QuickActionConfirmButton
-                                    name={undefined}
-                                    onConfirm={handleExport}
-                                    title="Export figures to be published"
-                                    confirmationHeader="Confirm Export"
-                                    confirmationMessage="This exports the figures that would be published if a release were published now. It does not change any published data. The file will arrive in your downloads."
-                                    disabled={exportingUpdatedDisplacements}
-                                    transparent
-                                >
-                                    <IoDownloadOutline />
-                                </QuickActionConfirmButton>
-                            )}
-                            {release.canPublishData && giddPermission?.update_gidd_data && (
-                                <QuickActionButton
-                                    name={release.id}
-                                    onClick={showPublishModal}
-                                    title="Publish release"
-                                    disabled={publishDisabled}
-                                    transparent
-                                >
-                                    <IoShareOutline />
-                                </QuickActionButton>
-                            )}
-                        </>
-                    ),
-                }),
+                (_, release) => {
+                    const canEdit = canEditDetails(release);
+                    return {
+                        id: release.id,
+                        onEdit: canEdit ? showReleaseForm : undefined,
+                        children: (
+                            <>
+                                {!canEdit && (
+                                    <QuickActionButton
+                                        name={release.id}
+                                        onClick={showReleaseForm}
+                                        title="View release"
+                                        transparent
+                                    >
+                                        <IoEyeOutline />
+                                    </QuickActionButton>
+                                )}
+                                {release.canPublishData && giddPermission?.update_gidd_data && (
+                                    <QuickActionButton
+                                        name={release.id}
+                                        onClick={showPublishModal}
+                                        title="Publish release"
+                                        disabled={publishDisabled}
+                                        transparent
+                                    >
+                                        <IoShareOutline />
+                                    </QuickActionButton>
+                                )}
+                            </>
+                        ),
+                    };
+                },
                 'action',
                 '',
                 undefined,
-                3,
+                2,
             ),
         ]),
         [
             handleRowExpand,
             expandedRow,
-            getSummary,
+            runsByRelease,
             runError,
-            giddPermission?.manage_release,
+            canEditDetails,
+            canEditChanges,
             giddPermission?.update_gidd_data,
             showReleaseForm,
             showPublishModal,
             publishDisabled,
-            handleExport,
-            exportingUpdatedDisplacements,
+            showChangesModal,
         ],
     );
 
+    const releaseToChange = releases?.find((release) => release.id === changesReleaseId);
+    const releaseInForm = releases?.find((release) => release.id === editableReleaseId);
     const releaseToPublish = releases?.find((release) => release.id === publishReleaseId);
 
     const loading = releaseLoading || runLoading;
@@ -575,14 +507,14 @@ function ReleasesTable(props: ReleasesTableProps) {
             heading="Releases"
             className={_cs(className, styles.container)}
             contentClassName={styles.content}
-            headerActions={giddPermission?.manage_release && (
+            headerActions={canManageRelease && (
                 <Button
                     name={undefined}
                     onClick={showReleaseForm}
                     variant="primary"
                     icons={<IoAdd />}
                 >
-                    New release
+                    Add Release
                 </Button>
             )}
             description={(
@@ -629,8 +561,17 @@ function ReleasesTable(props: ReleasesTableProps) {
             {releaseFormShown && (
                 <ReleaseFormModal
                     id={editableReleaseId}
+                    readOnly={!!releaseInForm && !canEditDetails(releaseInForm)}
                     onClose={hideReleaseForm}
-                    onSuccess={handleReleaseSave}
+                    onSuccess={refetchReleases}
+                />
+            )}
+            {changesModalShown && releaseToChange && (
+                <ReleaseChangesModal
+                    release={releaseToChange}
+                    canEdit={canEditChanges(releaseToChange)}
+                    onClose={hideChangesModal}
+                    onSuccess={refetchReleases}
                 />
             )}
             {publishModalShown && releaseToPublish && (

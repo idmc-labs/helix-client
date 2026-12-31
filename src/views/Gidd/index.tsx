@@ -36,11 +36,6 @@ const PENDING_STATUS_LOGS = gql`
                 completedAt
                 status
                 statusDisplay
-                triggeredAt
-                triggeredBy {
-                    id
-                    fullName
-                }
             }
         }
     }
@@ -60,7 +55,6 @@ function Gidd(props: GiddProps) {
     const {
         previousData,
         data = previousData,
-        refetch: refetchPendingLogs,
         startPolling,
         stopPolling,
     } = useQuery<PendingGiddLogsQuery, PendingGiddLogsQueryVariables>(PENDING_STATUS_LOGS, {
@@ -137,7 +131,6 @@ function Gidd(props: GiddProps) {
                     >
                         <ReleasesTable
                             className={styles.largeContainer}
-                            onReleaseSave={refetchPendingLogs}
                             publishDisabled={!allCompleted}
                         />
                     </TabPanel>

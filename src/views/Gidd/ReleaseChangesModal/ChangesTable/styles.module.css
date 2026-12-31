@@ -1,0 +1,11 @@
+.changes-table {
+    border: var(--width-separator-thin) solid var(--color-separator);
+    border-radius: 3px;
+    background-color: var(--color-foreground);
+    height: 100%;
+    overflow: auto;
+
+    .table {
+        width: 100%;
+    }
+}

@@ -6,10 +6,11 @@ import {
     TextArea,
     TextInput,
 } from '@togglecorp/toggle-ui';
-import { IoCalculatorOutline, IoEyeOffOutline } from 'react-icons/io5';
+import { IoCalculatorOutline } from 'react-icons/io5';
 import {
     useForm,
     removeNull,
+    createSubmitHandler,
     ObjectSchema,
     requiredStringCondition,
     requiredCondition,
@@ -46,7 +47,6 @@ const CREATE_GIDD_RELEASE = gql`
             result {
                 id
                 name
-                version
             }
         }
     }
@@ -61,12 +61,11 @@ const GIDD_RELEASE_FOR_EDIT = gql`
             releaseDate
             notes
             citation
-            revisionNote
         }
     }
 `;
 
-const UPDATE_GIDD_RELEASE = gql`
+export const UPDATE_GIDD_RELEASE = gql`
     mutation UpdateGiddRelease($data: GiddReleaseUpdateInputType!) {
         updateGiddRelease(data: $data) {
             ok
@@ -74,15 +73,12 @@ const UPDATE_GIDD_RELEASE = gql`
             result {
                 id
                 name
-                version
             }
         }
     }
 `;
 
-type CreateReleaseFields = CreateGiddReleaseMutationVariables['data'];
-type UpdateReleaseFields = UpdateGiddReleaseMutationVariables['data'];
-type ReleaseFormFields = CreateReleaseFields & Pick<UpdateReleaseFields, 'revisionNote'>;
+type ReleaseFormFields = CreateGiddReleaseMutationVariables['data'];
 type FormType = PurgeNull<PartialForm<ReleaseFormFields>>;
 
 type FormSchema = ObjectSchema<FormType>;
@@ -104,11 +100,10 @@ const schema: FormSchema = {
         releaseDate: [requiredCondition],
         notes: [requiredStringCondition],
         citation: [requiredStringCondition, citationPlaceholderCondition],
-        revisionNote: [],
     }),
 };
 
-function generateCitation(version?: string | undefined, releaseDate?: string | undefined) {
+function generateCitation(version: string | undefined, releaseDate: string | undefined) {
     const date = releaseDate
         ? getDateFromDateString(releaseDate).toLocaleDateString(
             'en-GB',
@@ -124,6 +119,7 @@ const defaultFormValues: PartialForm<FormType> = {
 
 interface Props {
     id?: string;
+    readOnly?: boolean;
     onClose: () => void;
     onSuccess: () => void;
 }
@@ -131,11 +127,13 @@ interface Props {
 function ReleaseFormModal(props: Props) {
     const {
         id,
+        readOnly,
         onClose,
         onSuccess,
     } = props;
 
     const {
+        pristine,
         value,
         error,
         onValueChange,
@@ -168,7 +166,6 @@ function ReleaseFormModal(props: Props) {
                     releaseDate: release.releaseDate,
                     notes: release.notes,
                     citation: release.citation,
-                    revisionNote: release.revisionNote ?? undefined,
                 });
             }
         },
@@ -242,15 +239,6 @@ function ReleaseFormModal(props: Props) {
     const loadFailed = !!releaseError || (!!releaseData && !releaseData.giddRelease);
     const disabled = loading || loadFailed;
 
-    const handleClose = useCallback(
-        () => {
-            if (!saving) {
-                onClose();
-            }
-        },
-        [saving, onClose],
-    );
-
     const autoGenerateCitation = useCallback(
         () => onValueChange(
             generateCitation(value.version, value.releaseDate),
@@ -260,60 +248,42 @@ function ReleaseFormModal(props: Props) {
     );
 
     const handleSubmit = useCallback(
-        () => {
-            const result = validate();
-            onErrorSet(result.error);
-            if (result.errored) {
-                return;
-            }
-            const { revisionNote, ...commonFields } = result.value as ReleaseFormFields;
+        (finalValues: FormType) => {
+            const releaseFields = finalValues as ReleaseFormFields;
             if (id) {
                 updateRelease({
                     variables: {
                         data: {
-                            ...commonFields,
-                            revisionNote: revisionNote ?? null,
+                            ...releaseFields,
                             id,
                         },
                     },
                 });
             } else {
-                createRelease({ variables: { data: commonFields } });
+                createRelease({ variables: { data: releaseFields } });
             }
         },
-        [validate, onErrorSet, createRelease, updateRelease, id],
+        [createRelease, updateRelease, id],
     );
+
+    let heading = id ? 'Edit Release' : 'Add Release';
+    if (readOnly) {
+        heading = 'Release Details';
+    }
 
     return (
         <Modal
-            className={styles.modal}
-            heading={id ? 'Edit release' : 'New release'}
-            onClose={handleClose}
+            heading={heading}
+            onClose={onClose}
             closeButtonHidden={saving}
             size="large"
             freeHeight
-            footer={(
-                <FormActions>
-                    <Button
-                        name={undefined}
-                        onClick={handleClose}
-                        disabled={saving}
-                    >
-                        Cancel
-                    </Button>
-                    <Button
-                        name={undefined}
-                        variant="primary"
-                        disabled={disabled}
-                        onClick={handleSubmit}
-                    >
-                        {id ? 'Save' : 'Save draft'}
-                    </Button>
-                </FormActions>
-            )}
         >
-            {loading && <Loading absolute />}
-            <div className={styles.form}>
+            <form
+                className={styles.form}
+                onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
+            >
+                {loading && <Loading absolute />}
                 <NonFieldError>
                     {loadFailed
                         ? 'Could not load the release. Close this form and try again.'
@@ -327,7 +297,7 @@ function ReleaseFormModal(props: Props) {
                         onChange={onValueChange}
                         error={error?.fields?.name}
                         disabled={disabled}
-                        hint="Internal label that identifies the release in lists. Not published."
+                        readOnly={readOnly}
                     />
                     <TextInput
                         label="Version *"
@@ -336,16 +306,16 @@ function ReleaseFormModal(props: Props) {
                         onChange={onValueChange}
                         error={error?.fields?.version}
                         disabled={disabled}
-                        hint="Free text, for example 2026 or 2026.1. The changelog publishes this."
+                        readOnly={readOnly}
                     />
                     <DateInput
-                        label="Release date *"
+                        label="Release Date *"
                         name="releaseDate"
                         value={value.releaseDate}
                         onChange={onValueChange}
                         error={error?.fields?.releaseDate}
                         disabled={disabled}
-                        hint="The date IDMC announces the release."
+                        readOnly={readOnly}
                     />
                 </Row>
                 <MarkdownEditor
@@ -355,7 +325,7 @@ function ReleaseFormModal(props: Props) {
                     onChange={onValueChange}
                     error={error?.fields?.notes}
                     disabled={disabled}
-                    hint="Notes for this release only. The public changelog is built from the notes of every release."
+                    readOnly={readOnly}
                 />
                 <TextArea
                     label="Citation *"
@@ -364,8 +334,9 @@ function ReleaseFormModal(props: Props) {
                     onChange={onValueChange}
                     error={error?.fields?.citation}
                     disabled={disabled}
-                    hint={`The exports publish this citation. Recommended: ${generateCitation()}`}
-                    actions={(
+                    hint={readOnly ? undefined : generateCitation(value.version, value.releaseDate)}
+                    readOnly={readOnly}
+                    actions={!readOnly && (
                         <Button
                             name={undefined}
                             onClick={autoGenerateCitation}
@@ -377,26 +348,31 @@ function ReleaseFormModal(props: Props) {
                         </Button>
                     )}
                 />
-                {id && (
-                    <TextArea
-                        label="Revision note"
-                        name="revisionNote"
-                        value={value.revisionNote}
-                        onChange={onValueChange}
-                        error={error?.fields?.revisionNote}
-                        disabled={disabled}
-                        hint="Optional paragraph that introduces the revised figures in the exports."
-                    />
-                )}
                 {!id && (
                     <div>
-                        <IoEyeOffOutline />
-                        {' '}
-                        <strong>Not public yet.</strong>
-                        {' A draft stays out of the changelog, the exports and all other public data until a publish run for it succeeds.'}
+                        This release stays a draft, and is not public, until it is published.
                     </div>
                 )}
-            </div>
+                <FormActions>
+                    <Button
+                        name={undefined}
+                        onClick={onClose}
+                        disabled={saving}
+                    >
+                        {readOnly ? 'Close' : 'Cancel'}
+                    </Button>
+                    {!readOnly && (
+                        <Button
+                            type="submit"
+                            name={undefined}
+                            variant="primary"
+                            disabled={disabled || pristine}
+                        >
+                            Submit
+                        </Button>
+                    )}
+                </FormActions>
+            </form>
         </Modal>
     );
 }
