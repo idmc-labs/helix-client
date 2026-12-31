@@ -51,9 +51,11 @@ import {
 
 import PublishReleaseModal from '../PublishReleaseModal';
 import PublishStatus, { Props as PublishStatusProps } from '../PublishStatus';
+import ReleaseChangesModal from '../ReleaseChangesModal';
 import ReleaseFormModal from '../ReleaseFormModal';
 import ReleaseName, { Props as ReleaseNameProps } from '../ReleaseName';
 import PublishHistory from './PublishHistory';
+import ReleaseChanges, { Props as ReleaseChangesProps } from './ReleaseChanges';
 import ReleaseFilter from './ReleaseFilter';
 import styles from './styles.module.css';
 
@@ -77,10 +79,16 @@ const GIDD_RELEASE_LIST = gql`
                 version
                 releaseDate
                 isLive
+                isVisibleInGidd
                 status
                 statusDisplay
                 canEditMetadata
                 canPublishData
+                canEditRevisions
+                revisionNote
+                revisions {
+                    id
+                }
                 createdBy {
                     id
                     fullName
@@ -149,6 +157,11 @@ function ReleasesTable(props: ReleasesTableProps) {
         [canManageRelease],
     );
 
+    const canEditChanges = useCallback(
+        (release: ReleaseFields) => canManageRelease && release.canEditRevisions,
+        [canManageRelease],
+    );
+
     const {
         page,
         rawPage,
@@ -185,6 +198,13 @@ function ReleasesTable(props: ReleasesTableProps) {
         publishReleaseId,
         showPublishModal,
         hidePublishModal,
+    ] = useModalState();
+
+    const [
+        changesModalShown,
+        changesReleaseId,
+        showChangesModal,
+        hideChangesModal,
     ] = useModalState();
 
     const [expandedRow, setExpandedRow] = useState<string | undefined>();
@@ -344,6 +364,22 @@ function ReleasesTable(props: ReleasesTableProps) {
             },
             {
                 ...createTextColumn<ReleaseFields, string>(
+                    'changes',
+                    'Changes',
+                    () => undefined,
+                    undefined,
+                    'medium-large',
+                ),
+                cellRenderer: ReleaseChanges,
+                cellRendererParams: (_: string, release: ReleaseFields): ReleaseChangesProps => ({
+                    releaseId: release.id,
+                    count: release.revisions.length,
+                    canEdit: canEditChanges(release),
+                    onClick: showChangesModal,
+                }),
+            },
+            {
+                ...createTextColumn<ReleaseFields, string>(
                     'last_publish_attempt',
                     'Last publish attempt',
                     () => undefined,
@@ -450,13 +486,16 @@ function ReleasesTable(props: ReleasesTableProps) {
             runsByRelease,
             runError,
             canEditDetails,
+            canEditChanges,
             giddPermission?.update_gidd_data,
             showReleaseForm,
             showPublishModal,
             publishDisabled,
+            showChangesModal,
         ],
     );
 
+    const releaseToChange = releases?.find((release) => release.id === changesReleaseId);
     const releaseInForm = releases?.find((release) => release.id === editableReleaseId);
     const releaseToPublish = releases?.find((release) => release.id === publishReleaseId);
 
@@ -524,6 +563,14 @@ function ReleasesTable(props: ReleasesTableProps) {
                     id={editableReleaseId}
                     readOnly={!!releaseInForm && !canEditDetails(releaseInForm)}
                     onClose={hideReleaseForm}
+                    onSuccess={refetchReleases}
+                />
+            )}
+            {changesModalShown && releaseToChange && (
+                <ReleaseChangesModal
+                    release={releaseToChange}
+                    canEdit={canEditChanges(releaseToChange)}
+                    onClose={hideChangesModal}
                     onSuccess={refetchReleases}
                 />
             )}
