@@ -52,7 +52,6 @@ const STATUS_LOGS = gql`
                 release {
                     id
                     name
-                    version
                 }
             }
         }
