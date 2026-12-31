@@ -19,7 +19,10 @@ function NonFieldError(props: NonFieldErrorProps) {
     }
 
     return (
-        <div className={_cs(className, styles.nonFieldError)}>
+        <div
+            className={_cs(className, styles.nonFieldError)}
+            role="alert"
+        >
             { children }
         </div>
     );
