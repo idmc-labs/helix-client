@@ -75,6 +75,29 @@
                 min-width: 20rem;
                 max-width: 60rem;
             }
+
+            .hazard-intensity {
+                flex-basis: calc(50% - var(--spacing-large));
+                flex-grow: 1;
+                min-width: 20rem;
+                max-width: 60rem;
+
+                .hazard-intensity-content {
+                    display: flex;
+                    flex-wrap: wrap;
+                    gap: var(--spacing-medium) var(--spacing-extra-large);
+                    overflow-wrap: anywhere;
+
+                    >* {
+                        flex-basis: 8rem;
+                        flex-grow: 1;
+                    }
+
+                    .full-width {
+                        flex-basis: 100%;
+                    }
+                }
+            }
         }
     }
 }

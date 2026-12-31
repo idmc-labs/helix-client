@@ -71,6 +71,11 @@ const EVENT = gql`
                 geojsonUrl
             }
             eventNarrative
+            hazardIntensityValue
+            hazardIntensityUnit
+            hazardSourceName
+            hazardSourceEventId
+            hazardFootprintUrl
             violence {
                 id
                 name
@@ -292,6 +297,10 @@ function Event(props: EventProps) {
 
     const narrative = eventData?.event?.eventNarrative;
     const eventName = eventData?.event?.name;
+    const hazardIntensity = [
+        eventData?.event?.hazardIntensityValue,
+        eventData?.event?.hazardIntensityUnit,
+    ].filter(isDefined).join(' ');
 
     return (
         <div className={_cs(styles.event, containerClassName, className)}>
@@ -464,6 +473,44 @@ function Event(props: EventProps) {
                         eventYear={eventYear}
                         figuresFilterState={figuresFilterState}
                     />
+                    {eventData?.event?.eventType === 'DISASTER' && (
+                        <Container
+                            className={styles.hazardIntensity}
+                        >
+                            <Container
+                                heading="Hazard Intensity"
+                                contentClassName={styles.hazardIntensityContent}
+                                borderless
+                            >
+                                <TextBlock
+                                    label="Intensity"
+                                    value={hazardIntensity}
+                                />
+                                <TextBlock
+                                    label="Source Event ID"
+                                    value={eventData.event.hazardSourceEventId}
+                                />
+                                <TextBlock
+                                    className={styles.fullWidth}
+                                    label="Source Name"
+                                    value={eventData.event.hazardSourceName}
+                                />
+                                <TextBlock
+                                    className={styles.fullWidth}
+                                    label="Footprint URL"
+                                    value={eventData.event.hazardFootprintUrl && (
+                                        <a
+                                            href={eventData.event.hazardFootprintUrl}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                        >
+                                            {eventData.event.hazardFootprintUrl}
+                                        </a>
+                                    )}
+                                />
+                            </Container>
+                        </Container>
+                    )}
                     <Container
                         className={styles.overview}
                     >

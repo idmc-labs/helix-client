@@ -45,7 +45,7 @@ import {
 } from '#utils/common';
 
 import {
-    OrganizationKindListQuery,
+    SourceSubTypeListQuery,
     OrganizationsNamesQuery,
     OrganizationsNamesQueryVariables,
     OrganizationQuery,
@@ -56,14 +56,23 @@ import {
     UpdateOrganizationMutationVariables,
 } from '#generated/types';
 
+import {
+    sourceSubTypeGroupKeySelector,
+    sourceSubTypeGroupLabelSelector,
+} from '#utils/organization';
 import styles from './styles.module.css';
 
-const GET_ORGANIZATION_KIND_LIST = gql`
-    query OrganizationKindList {
-        organizationKindList {
+const GET_SOURCE_SUB_TYPE_LIST = gql`
+    query SourceSubTypeList {
+        sourceSubTypeList(pageSize: 100) {
             results {
                 id
                 name
+                sourceType {
+                    id
+                    name
+                    levelDisplay
+                }
             }
         }
         organizationCategoryList: __type(name: "ORGANIZATION_CATEGORY") {
@@ -100,7 +109,7 @@ const CREATE_ORGANIZATION = gql`
                 id
                 name
                 shortName
-                organizationKind {
+                sourceSubType {
                     id
                     name
                   createdAt
@@ -127,10 +136,14 @@ const UPDATE_ORGANIZATION = gql`
                 id
                 name
                 shortName
-                organizationKind {
+                sourceSubType {
                     id
                     name
-                  createdAt
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
                 methodology
                 category
@@ -153,7 +166,7 @@ const ORGANIZATION = gql`
             id
             name
             shortName
-            organizationKind {
+            sourceSubType {
                 id
                 name
             }
@@ -178,7 +191,7 @@ type FormSchemaFields = ReturnType<FormSchema['fields']>;
 const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         id: [idCondition],
-        organizationKind: [],
+        sourceSubType: [],
         shortName: [],
         name: [requiredStringCondition],
         methodology: [requiredStringCondition],
@@ -219,6 +232,7 @@ function OrganizationForm(props: OrganizationFormProps) {
     } = useContext(NotificationContext);
 
     const [, setCountries] = useOptions('country');
+    const [, setOrganizations] = useOptions('organization');
 
     // NOTE: no need to query if on edit mode
     const debouncedSearchText = useDebouncedValue(id ? undefined : value?.name);
@@ -272,7 +286,7 @@ function OrganizationForm(props: OrganizationFormProps) {
 
                 onValueSet(removeNull({
                     ...organization,
-                    organizationKind: organization.organizationKind?.id,
+                    sourceSubType: organization.sourceSubType?.id,
                     countries: organization.countries?.map((item) => item.id),
                 }));
             },
@@ -280,10 +294,10 @@ function OrganizationForm(props: OrganizationFormProps) {
     );
 
     const {
-        data: organizationKinds,
-        loading: organizationKindsLoading,
-        error: organizationKindsError,
-    } = useQuery<OrganizationKindListQuery>(GET_ORGANIZATION_KIND_LIST);
+        data: sourceSubTypes,
+        loading: sourceSubTypesLoading,
+        error: sourceSubTypesError,
+    } = useQuery<SourceSubTypeListQuery>(GET_SOURCE_SUB_TYPE_LIST);
 
     const [
         createOrganization,
@@ -346,6 +360,12 @@ function OrganizationForm(props: OrganizationFormProps) {
                         children: 'Organization updated successfully!',
                         variant: 'success',
                     });
+                    // NOTE: Refresh the organization where it is already used as an option.
+                    // Only organizations need this: they are edited from inside an entry, and a
+                    // figure's classification is calculated from the saved options.
+                    setOrganizations((oldOrganizations) => (
+                        oldOrganizations?.some((item) => item.id === result.id) ? [result] : []
+                    ));
                     onPristineSet(true);
                     onHideAddOrganizationModal();
                 }
@@ -362,10 +382,10 @@ function OrganizationForm(props: OrganizationFormProps) {
         },
     );
 
-    const organizationKindList = organizationKinds?.organizationKindList?.results;
+    const sourceSubTypeList = sourceSubTypes?.sourceSubTypeList?.results;
     const organizationNameOptions = data?.organizationList?.results;
 
-    const organizationCategoryList = organizationKinds?.organizationCategoryList?.enumValues;
+    const organizationCategoryList = sourceSubTypes?.organizationCategoryList?.enumValues;
     type OrganizationCategoryOptions = GetEnumOptions<
         typeof organizationCategoryList,
         NonNullable<typeof value.category>
@@ -440,14 +460,17 @@ function OrganizationForm(props: OrganizationFormProps) {
             <Row>
                 <SelectInput
                     label="Organization Type"
-                    name="organizationKind"
-                    options={organizationKindList}
-                    value={value.organizationKind}
+                    name="sourceSubType"
+                    options={sourceSubTypeList}
+                    value={value.sourceSubType}
                     keySelector={basicEntityKeySelector}
                     labelSelector={basicEntityLabelSelector}
                     onChange={onValueChange}
-                    error={error?.fields?.organizationKind}
-                    disabled={disabled || organizationKindsLoading || !!organizationKindsError}
+                    error={error?.fields?.sourceSubType}
+                    disabled={disabled || sourceSubTypesLoading || !!sourceSubTypesError}
+                    groupKeySelector={sourceSubTypeGroupKeySelector}
+                    groupLabelSelector={sourceSubTypeGroupLabelSelector}
+                    grouped
                 />
                 <SelectInput
                     label="Geographical Coverage *"
@@ -458,7 +481,7 @@ function OrganizationForm(props: OrganizationFormProps) {
                     labelSelector={enumLabelSelector}
                     onChange={onValueChange}
                     error={error?.fields?.category}
-                    disabled={disabled || organizationKindsLoading || !!organizationKindsError}
+                    disabled={disabled || sourceSubTypesLoading || !!sourceSubTypesError}
                 />
             </Row>
             <CountryMultiSelectInput

@@ -1,4 +1,4 @@
-import React, { Suspense, useState, useCallback, useMemo, useEffect } from 'react';
+import React, { Suspense, useState, useCallback, useMemo } from 'react';
 import { useQuery, gql } from '@apollo/client';
 import { setUser as setUserOnSentry, withSentryRouting } from '@sentry/react';
 import { Switch, Route as RawRoute } from 'react-router-dom';
@@ -128,6 +128,9 @@ function Multiplexer(props: Props) {
 
     const [user, setUser] = useState<PurgeNull<MeQuery['me']> | undefined>();
     const [options, setOptions] = useState<Options>(() => {
+        // NOTE: Local storage is cleared in case of version mismatch.
+        // It is checked before the read, as options are written back to it.
+        filterStorage.clearOnVersionMismatch();
         const savedFilterOptions = filterStorage.get('options');
         if (isNotDefined(savedFilterOptions)) {
             return {};
@@ -140,12 +143,6 @@ function Multiplexer(props: Props) {
     const [notifications, setNotifications] = useState<{
         [key: string]: Notification;
     }>({});
-
-    useEffect(() => {
-        // NOTE: Checking filter version compatibility on login
-        // Local storage is cleared in case of version mismatch
-        filterStorage.clearOnVersionMismatch();
-    }, []);
 
     const userWithPermissions = useMemo(
         (): User | undefined => {
@@ -379,6 +376,11 @@ function Multiplexer(props: Props) {
                                             exact
                                             path={routeSettings.averageHouseholdSize.path}
                                             render={routeSettings.averageHouseholdSize.load}
+                                        />
+                                        <Route
+                                            exact
+                                            path={routeSettings.saddPopulation.path}
+                                            render={routeSettings.saddPopulation.load}
                                         />
                                         <Route
                                             exact

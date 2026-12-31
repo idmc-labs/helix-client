@@ -1,3 +1,10 @@
 .non-field-error {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    border-radius: var(--radius-card);
+    background-color: color-mix(in srgb, var(--color-danger) 8%, var(--color-foreground));
+    padding: var(--spacing-medium) var(--spacing-large-medium);
     color: var(--color-danger);
+    gap: var(--spacing-small);
 }

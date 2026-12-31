@@ -73,10 +73,14 @@ export const FIGURE_FRAGMENT = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
             }
         }
@@ -222,10 +226,14 @@ export const ENTRY_FRAGMENT = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
             }
         }

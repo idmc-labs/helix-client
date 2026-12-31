@@ -100,6 +100,7 @@ import {
     ReReviewFigureMutationVariables,
     GenerateIduMutation,
     GenerateIduMutationVariables,
+    Source_Type_Classification as SourceTypeClassification,
 
     Identifier,
 } from '#generated/types';
@@ -147,6 +148,8 @@ const disaster: CrisisType = 'DISASTER';
 const other: CrisisType = 'OTHER';
 
 const household: Unit = 'HOUSEHOLD';
+
+const classificationsFromLowest: SourceTypeClassification[] = ['LEVEL_3', 'LEVEL_2', 'LEVEL_1'];
 
 const FIGURE_STATUS_FRAGMENT = gql`
     ${EVENT_FRAGMENT}
@@ -855,31 +858,15 @@ function FigureInput(props: FigureInputProps) {
         [selectedSources],
     );
 
-    const reliability = useMemo(
+    const sourceTypeClassification = useMemo(
         () => {
-            const sourcesReliabilities = selectedSources?.map(
-                (item) => item.organizationKind?.reliability,
-            ) ?? [];
-            const low = (
-                (sourcesReliabilities.includes('LOW') && 'LOW')
-                || (sourcesReliabilities.includes('MEDIUM') && 'MEDIUM')
-                || (sourcesReliabilities.includes('HIGH') && 'HIGH')
-                || undefined
-            );
-            const high = (
-                (sourcesReliabilities.includes('HIGH') && 'HIGH')
-                || (sourcesReliabilities.includes('MEDIUM') && 'MEDIUM')
-                || (sourcesReliabilities.includes('LOW') && 'LOW')
-                || undefined
-            );
-
-            if (!low && !high) {
-                return undefined;
-            }
-            if (low === high) {
-                return low;
-            }
-            return `${low} to ${high}`;
+            const sourceTypes = selectedSources
+                ?.map((item) => item.sourceSubType?.sourceType)
+                .filter(isDefined);
+            return classificationsFromLowest
+                .map((level) => sourceTypes?.find((item) => item.level === level))
+                .find(isDefined)
+                ?.levelDisplay;
         },
         [selectedSources],
     );
@@ -1924,9 +1911,9 @@ function FigureInput(props: FigureInputProps) {
                         chip
                     />
                     <TextInput
-                        name="reliability"
-                        label="Level of Reliability"
-                        value={reliability}
+                        name="sourceTypeClassification"
+                        label="Source Type Classification"
+                        value={sourceTypeClassification}
                         disabled={disabled || eventNotChosen}
                         readOnly
                     />

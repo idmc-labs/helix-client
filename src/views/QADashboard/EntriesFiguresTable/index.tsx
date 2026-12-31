@@ -158,6 +158,13 @@ function EntriesFiguresTable(props: EntriesFiguresTableProps) {
     const figureHiddenColumns = [
         figureCreatedBy ? 'createdBy' as const : undefined,
     ].filter(isDefined);
+    const figureTableHiddenColumns = useMemo(
+        () => [
+            figureCreatedBy ? 'createdBy' as const : undefined,
+            'householdSize' as const,
+        ].filter(isDefined),
+        [figureCreatedBy],
+    );
 
     const {
         table: figuresTable,
@@ -171,7 +178,7 @@ function EntriesFiguresTable(props: EntriesFiguresTableProps) {
         pageSize: rawFiguresPageSize,
         onPageChange: setFiguresPage,
         onPageSizeChange: setFiguresPageSize,
-        hiddenColumns: figureHiddenColumns,
+        hiddenColumns: figureTableHiddenColumns,
     });
 
     return (

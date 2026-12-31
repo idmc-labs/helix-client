@@ -9,6 +9,9 @@ import {
     SortContext,
     ConfirmButton,
     createYesNoColumn,
+    TableColumn,
+    TableHeaderCell,
+    TableHeaderCellProps,
 } from '@togglecorp/toggle-ui';
 import { getOperationName } from 'apollo-link';
 
@@ -19,6 +22,7 @@ import {
     createActionColumn,
     createDateColumn,
 } from '#components/tableHelpers';
+import SymbolCell, { SymbolCellProps } from '#components/tableHelpers/SymbolCell';
 import Container from '#components/Container';
 import NotificationContext from '#components/NotificationContext';
 import Loading from '#components/Loading';
@@ -61,9 +65,15 @@ const GET_ORGANIZATIONS_LIST = gql`
                 createdAt
                 deletedOn
                 shortName
-                organizationKind {
+                sourceSubType {
                     id
                     name
+                    sourceType {
+                        id
+                        name
+                        level
+                        levelDisplay
+                    }
                 }
                 category
                 categoryDisplay
@@ -107,6 +117,26 @@ const ORGANIZATION_DOWNLOAD = gql`
 type OrganizationFields = NonNullable<NonNullable<OrganizationsListQuery['organizationList']>['results']>[number];
 
 const keySelector = (item: OrganizationFields) => item.id;
+
+const classificationColumn: TableColumn<
+    OrganizationFields,
+    string,
+    SymbolCellProps,
+    TableHeaderCellProps
+> = {
+    id: 'source_sub_type__source_type__level',
+    title: 'Classification',
+    columnWidth: 160,
+    headerCellRenderer: TableHeaderCell,
+    headerCellRendererParams: {
+        sortable: true,
+    },
+    cellRenderer: SymbolCell,
+    cellRendererParams: (_, datum) => ({
+        level: datum.sourceSubType?.sourceType.level,
+        label: datum.sourceSubType?.sourceType.levelDisplay,
+    }),
+};
 
 interface OrganizationProps {
     className?: string;
@@ -306,12 +336,20 @@ function OrganizationTable(props: OrganizationProps) {
                 'large',
             ),
             createTextColumn<OrganizationFields, string>(
-                'organization_kind__name',
+                'source_sub_type__source_type__name',
                 'Organization Type',
-                (item) => item.organizationKind?.name,
+                (item) => item.sourceSubType?.sourceType.name,
                 { sortable: true },
                 'large',
             ),
+            createTextColumn<OrganizationFields, string>(
+                'source_sub_type__name',
+                'Organization Subtype',
+                (item) => item.sourceSubType?.name,
+                { sortable: true },
+                'large',
+            ),
+            classificationColumn,
             createYesNoColumn<OrganizationFields, string>(
                 'deleted_on',
                 'Archived',

@@ -1353,13 +1353,7 @@ function EntryForm(props: EntryFormProps) {
         setTagOptions(tagOptionsForState);
         setViolenceContextOptions(violenceContextOptionsForState);
         setCountries(countriesForState);
-        setOrganizations((oldOrganizations) => {
-            const organizationsAll = [
-                ...oldOrganizations ?? [],
-                ...organizationsForState,
-            ];
-            return organizationsAll;
-        });
+        setOrganizations(organizationsForState);
 
         // NOTE: using onValueSet instead of onValueChange
         // to avoid pristine change after fetching all figures
