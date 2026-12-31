@@ -29,17 +29,32 @@ import {
     enumKeySelector,
     enumLabelSelector,
 } from '#utils/common';
+import {
+    sourceSubTypeGroupKeySelector,
+    sourceSubTypeGroupLabelSelector,
+} from '#utils/organization';
 import styles from './styles.module.css';
 
 const GET_ORGANIZATION_OPTIONS = gql`
     query OrganizationOptions {
-        organizationKindList {
+        sourceSubTypeList(pageSize: 100) {
             results {
                 id
                 name
+                sourceType {
+                    id
+                    name
+                    levelDisplay
+                }
             }
         }
         organizationCategoryList: __type(name: "ORGANIZATION_CATEGORY") {
+            enumValues {
+                name
+                description
+            }
+        }
+        classificationList: __type(name: "SOURCE_TYPE_CLASSIFICATION") {
             enumValues {
                 name
                 description
@@ -58,7 +73,8 @@ const schema: FormSchema = {
     fields: (): FormSchemaFields => ({
         search: [],
         countries: [arrayCondition],
-        organizationKinds: [arrayCondition],
+        sourceSubTypes: [arrayCondition],
+        sourceTypeClassifications: [arrayCondition],
         categories: [arrayCondition],
     }),
 };
@@ -105,8 +121,9 @@ function OrganizationFilter(props: OrganizationFilterProps) {
         error: organizationOptionsError,
     } = useQuery<OrganizationOptionsQuery>(GET_ORGANIZATION_OPTIONS);
 
-    const organizationKindList = organizationOptions?.organizationKindList?.results;
+    const sourceSubTypeList = organizationOptions?.sourceSubTypeList?.results;
     const organizationCategoryList = organizationOptions?.organizationCategoryList?.enumValues;
+    const classificationList = organizationOptions?.classificationList?.enumValues;
 
     const onResetFilters = useCallback(
         () => {
@@ -153,13 +170,28 @@ function OrganizationFilter(props: OrganizationFilterProps) {
                 <MultiSelectInput
                     className={styles.input}
                     label="Organization Types"
-                    name="organizationKinds"
-                    options={organizationKindList}
-                    value={value.organizationKinds}
+                    name="sourceSubTypes"
+                    options={sourceSubTypeList}
+                    value={value.sourceSubTypes}
                     keySelector={basicEntityKeySelector}
                     labelSelector={basicEntityLabelSelector}
                     onChange={onValueChange}
-                    error={error?.fields?.organizationKinds?.$internal}
+                    error={error?.fields?.sourceSubTypes?.$internal}
+                    disabled={organizationOptionsLoading || !!organizationOptionsError}
+                    groupKeySelector={sourceSubTypeGroupKeySelector}
+                    groupLabelSelector={sourceSubTypeGroupLabelSelector}
+                    grouped
+                />
+                <MultiSelectInput
+                    className={styles.input}
+                    label="Classifications"
+                    name="sourceTypeClassifications"
+                    options={classificationList}
+                    value={value.sourceTypeClassifications}
+                    keySelector={enumKeySelector}
+                    labelSelector={enumLabelSelector}
+                    onChange={onValueChange}
+                    error={error?.fields?.sourceTypeClassifications?.$internal}
                     disabled={organizationOptionsLoading || !!organizationOptionsError}
                 />
                 <MultiSelectInput

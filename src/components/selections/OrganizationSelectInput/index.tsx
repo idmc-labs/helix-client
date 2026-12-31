@@ -13,6 +13,8 @@ import useOptions from '#hooks/useOptions';
 import useDebouncedValue from '#hooks/useDebouncedValue';
 import { GetOrganizationQuery, GetOrganizationQueryVariables } from '#generated/types';
 
+import { organizationLabelSelector } from '#utils/organization';
+
 import styles from './styles.module.css';
 
 export const ORGANIZATION = gql`
@@ -33,10 +35,14 @@ export const ORGANIZATION = gql`
                     id
                     idmcShortName
                 }
-                organizationKind {
+                sourceSubType {
                     id
                     name
-                    reliability
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
                 }
             }
         }
@@ -46,16 +52,6 @@ export const ORGANIZATION = gql`
 export type OrganizationOption = NonNullable<NonNullable<GetOrganizationQuery['organizationList']>['results']>[number];
 
 const keySelector = (d: OrganizationOption) => d.id;
-
-function labelSelector(org: OrganizationOption) {
-    const countries = org.countries
-        .map((country) => country.idmcShortName)
-        .join(', ');
-
-    return countries
-        ? `${org.name} - ${countries}`
-        : org.name;
-}
 
 type Def = { containerClassName?: string };
 type SelectInputProps<
@@ -113,7 +109,7 @@ function OrganizationSelectInput<K extends string>(props: SelectInputProps<K>) {
             {...otherProps}
             className={_cs(styles.organizationSelectInput, className)}
             keySelector={keySelector}
-            labelSelector={labelSelector}
+            labelSelector={organizationLabelSelector}
             onSearchValueChange={setSearchText}
             onShowDropdownChange={setOpened}
             searchOptions={searchOptions}

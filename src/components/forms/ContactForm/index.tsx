@@ -152,6 +152,15 @@ const CONTACT = gql`
                     id
                     idmcShortName
                 }
+                sourceSubType {
+                    id
+                    name
+                    sourceType {
+                        id
+                        level
+                        levelDisplay
+                    }
+                }
             }
             jobTitle
             comment
