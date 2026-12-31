@@ -1,0 +1,42 @@
+.publish-history {
+    padding: var(--spacing-medium) var(--spacing-extra-large);
+    max-width: 512px;
+
+    .heading {
+        font-weight: var(--font-weight-bold);
+    }
+
+    .attempt {
+        display: flex;
+        gap: var(--spacing-small);
+        padding: var(--spacing-medium) 0;
+
+        &:not(:last-child) {
+            border-bottom: var(--width-separator-thin) solid var(--color-separator);
+        }
+
+        .icon {
+            flex-shrink: 0;
+            width: 1em;
+            color: var(--color-success);
+        }
+
+        .content {
+            flex-grow: 1;
+
+            .title {
+                font-weight: var(--font-weight-bold);
+            }
+
+            .failed-title {
+                color: var(--color-danger);
+                font-weight: var(--font-weight-bold);
+            }
+        }
+
+        .date {
+            flex-shrink: 0;
+            color: var(--color-text-label);
+        }
+    }
+}

@@ -178,6 +178,14 @@ const NOTIFICATIONS = gql`
                     field
                     id
                 }
+                statusLog {
+                    id
+                    status
+                    release {
+                        id
+                        name
+                    }
+                }
             }
         }
     }

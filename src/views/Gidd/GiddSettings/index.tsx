@@ -1,13 +1,14 @@
 import React, { useContext, useCallback } from 'react';
+import { _cs } from '@togglecorp/fujs';
 import {
     NumberInput,
     Button,
+    Modal,
 } from '@togglecorp/toggle-ui';
 import {
     useForm,
     removeNull,
     ObjectSchema,
-    createSubmitHandler,
     requiredCondition,
     PartialForm,
     PurgeNull,
@@ -21,11 +22,12 @@ import {
     useQuery,
 } from '@apollo/client';
 
-import Container from '#components/Container';
+import FormActions from '#components/FormActions';
 import NonFieldError from '#components/NonFieldError';
 import Loading from '#components/Loading';
 import NotificationContext from '#components/NotificationContext';
 import DomainContext from '#components/DomainContext';
+import useModalState from '#hooks/useModalState';
 
 import { transformToFormError } from '#utils/errorTransform';
 
@@ -93,7 +95,6 @@ function GiddSettings(props: GiddSettingsProps) {
         validate,
         onErrorSet,
         onValueSet,
-        onPristineSet,
     } = useForm(defaultFormValues, schema);
 
     const { user } = useContext(DomainContext);
@@ -104,22 +105,15 @@ function GiddSettings(props: GiddSettingsProps) {
         notifyGQLError,
     } = useContext(NotificationContext);
 
+    const [modalShown, , showModal, hideModal] = useModalState();
+
     const {
+        data: releaseMetadataData,
         loading: releaseMetadataLoading,
         error: releaseMetadataError,
-    } = useQuery<ReleaseMetaDataQuery>(
-        RELEASE_METADATA,
-        {
-            onCompleted: (response) => {
-                const { giddReleaseMetaData } = response;
+    } = useQuery<ReleaseMetaDataQuery>(RELEASE_METADATA);
 
-                if (!giddReleaseMetaData) {
-                    return;
-                }
-                onValueSet(removeNull(giddReleaseMetaData));
-            },
-        },
-    );
+    const releaseMetadata = releaseMetadataData?.giddReleaseMetaData;
 
     const [
         updateReleaseMetaData,
@@ -143,7 +137,8 @@ function GiddSettings(props: GiddSettingsProps) {
                         children: 'GIDD settings updated successfully!',
                         variant: 'success',
                     });
-                    onPristineSet(true);
+                    // NOTE: the header values update from the Apollo cache
+                    hideModal();
                 }
             },
             onError: (errors) => {
@@ -158,67 +153,105 @@ function GiddSettings(props: GiddSettingsProps) {
         },
     );
 
-    const loading = updateLoading || releaseMetadataLoading;
-    const errored = !!releaseMetadataError;
-    const disabled = loading || errored;
-
-    const handleSubmit = useCallback(
-        (finalValues: PartialForm<FormType>) => {
-            updateReleaseMetaData({
-                variables: {
-                    data: finalValues as ReleaseMetaDataFormFields,
-                },
-            });
-        }, [updateReleaseMetaData],
+    // NOTE: the form starts from the saved values every time it opens,
+    // so edits that were cancelled are dropped
+    const handleModalOpen = useCallback(
+        () => {
+            onValueSet(releaseMetadata ? removeNull(releaseMetadata) : defaultFormValues);
+            onErrorSet(undefined);
+            showModal();
+        },
+        [releaseMetadata, onValueSet, onErrorSet, showModal],
     );
 
+    const handleSubmit = useCallback(
+        () => {
+            const result = validate();
+            onErrorSet(result.error);
+            if (result.errored) {
+                return;
+            }
+            updateReleaseMetaData({
+                variables: {
+                    data: result.value as ReleaseMetaDataFormFields,
+                },
+            });
+        },
+        [validate, onErrorSet, updateReleaseMetaData],
+    );
+
+    const canUpdate = !!giddPermission?.update_release_meta_data;
+
     return (
-        <Container
-            className={className}
-            heading="GIDD Settings"
-        >
-            <form
-                className={styles.form}
-                onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
-            >
-                {loading && <Loading absolute />}
-                <NonFieldError>
-                    {error?.$internal}
-                </NonFieldError>
-                <NumberInput
-                    label="Release Year *"
-                    value={value.releaseYear}
-                    onChange={onValueChange}
-                    name="releaseYear"
-                    error={error?.fields?.releaseYear}
-                    disabled={disabled}
-                    readOnly={!giddPermission?.update_release_meta_data}
-                />
-                <NumberInput
-                    label="Pre-release Year *"
-                    value={value.preReleaseYear}
-                    onChange={onValueChange}
-                    name="preReleaseYear"
-                    error={error?.fields?.preReleaseYear}
-                    disabled={disabled}
-                    readOnly={!giddPermission?.update_release_meta_data}
-                />
-                {giddPermission?.update_release_meta_data && (
-                    <div
-                        className={styles.formButtons}
-                    >
-                        <Button
-                            type="submit"
-                            name={undefined}
-                            disabled={disabled || pristine}
-                            variant="primary"
-                        >
-                            Submit
-                        </Button>
+        <div className={_cs(className, styles.giddSettings)}>
+            <div className={styles.year}>
+                Release year
+                <strong>{releaseMetadata?.releaseYear ?? '-'}</strong>
+            </div>
+            <div className={styles.year}>
+                Pre-release year
+                <strong>{releaseMetadata?.preReleaseYear ?? '-'}</strong>
+            </div>
+            {canUpdate && (
+                <Button
+                    name={undefined}
+                    onClick={handleModalOpen}
+                    disabled={releaseMetadataLoading || !!releaseMetadataError}
+                >
+                    Update GIDD settings
+                </Button>
+            )}
+            {modalShown && (
+                <Modal
+                    heading="Update GIDD settings"
+                    onClose={hideModal}
+                    size="small"
+                    freeHeight
+                    footer={(
+                        <FormActions>
+                            <Button
+                                name={undefined}
+                                onClick={hideModal}
+                                disabled={updateLoading}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                name={undefined}
+                                variant="primary"
+                                onClick={handleSubmit}
+                                disabled={updateLoading || pristine}
+                            >
+                                Save
+                            </Button>
+                        </FormActions>
+                    )}
+                >
+                    {updateLoading && <Loading absolute />}
+                    <div className={styles.form}>
+                        <NonFieldError>
+                            {error?.$internal}
+                        </NonFieldError>
+                        <NumberInput
+                            label="Release Year *"
+                            value={value.releaseYear}
+                            onChange={onValueChange}
+                            name="releaseYear"
+                            error={error?.fields?.releaseYear}
+                            disabled={updateLoading}
+                        />
+                        <NumberInput
+                            label="Pre-release Year *"
+                            value={value.preReleaseYear}
+                            onChange={onValueChange}
+                            name="preReleaseYear"
+                            error={error?.fields?.preReleaseYear}
+                            disabled={updateLoading}
+                        />
                     </div>
-                )}
-            </form>
-        </Container>
+                </Modal>
+            )}
+        </div>
     );
 }
 

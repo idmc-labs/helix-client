@@ -1,0 +1,208 @@
+import React, { useMemo } from 'react';
+import { gql, useQuery } from '@apollo/client';
+import { _cs } from '@togglecorp/fujs';
+import {
+    Table,
+    Pager,
+    SortContext,
+} from '@togglecorp/toggle-ui';
+
+import Container from '#components/Container';
+import Loading from '#components/Loading';
+import TableMessage from '#components/TableMessage';
+import {
+    createTextColumn,
+    createDateTimeColumn,
+} from '#components/tableHelpers';
+import {
+    diff,
+    formatElapsedTime,
+} from '#utils/common';
+import useFilterState from '#hooks/useFilterState';
+import {
+    StatusLogsQuery,
+    StatusLogsQueryVariables,
+} from '#generated/types';
+
+import PublishStatus, { Props as PublishStatusProps } from '../PublishStatus';
+import styles from './styles.module.css';
+
+const STATUS_LOGS = gql`
+    query StatusLogs(
+        $ordering: String,
+        $page: Int,
+        $pageSize: Int,
+    ) {
+        giddLogs(
+            pageSize: $pageSize,
+            page: $page,
+            ordering: $ordering,
+        ) {
+            totalCount
+            results {
+                id
+                completedAt
+                status
+                statusDisplay
+                triggeredAt
+                triggeredBy {
+                    id
+                    fullName
+                }
+                release {
+                    id
+                    name
+                    version
+                }
+            }
+        }
+    }
+`;
+
+type StatusLogFields = NonNullable<NonNullable<StatusLogsQuery['giddLogs']>['results']>[number];
+
+const keySelector = (item: StatusLogFields) => item.id;
+
+interface ActivityTableProps {
+    className?: string;
+}
+
+function ActivityTable(props: ActivityTableProps) {
+    const { className } = props;
+
+    const {
+        page,
+        rawPage,
+        setPage,
+
+        ordering,
+        sortState,
+
+        rawPageSize,
+        pageSize,
+        setPageSize,
+    } = useFilterState({
+        filter: {},
+        ordering: {
+            name: 'triggered_at',
+            direction: 'dsc',
+        },
+    });
+
+    const statusLogVariables = useMemo(
+        (): StatusLogsQueryVariables => ({
+            ordering,
+            page,
+            pageSize,
+        }),
+        [ordering, page, pageSize],
+    );
+
+    const {
+        previousData,
+        data: statusLogData = previousData,
+        loading: statusLogDataLoading,
+        error: statusLogDataError,
+    } = useQuery<StatusLogsQuery, StatusLogsQueryVariables>(
+        STATUS_LOGS,
+        { variables: statusLogVariables },
+    );
+
+    const statusLogs = statusLogData?.giddLogs?.results;
+    const totalStatusLogsCount = statusLogData?.giddLogs?.totalCount ?? 0;
+
+    const columns = useMemo(
+        () => ([
+            createTextColumn<StatusLogFields, string>(
+                'release',
+                'Release',
+                (item) => item.release?.name,
+                undefined,
+                'large',
+            ),
+            {
+                ...createTextColumn<StatusLogFields, string>(
+                    'status',
+                    'Status',
+                    (item) => item.statusDisplay,
+                    undefined,
+                    'small',
+                ),
+                cellRenderer: PublishStatus,
+                cellRendererParams: (_: string, item: StatusLogFields): PublishStatusProps => ({
+                    status: item.status,
+                    statusDisplay: item.statusDisplay,
+                }),
+            },
+            createTextColumn<StatusLogFields, string>(
+                'triggered_by',
+                'Triggered by',
+                (item) => item.triggeredBy?.fullName,
+            ),
+            createDateTimeColumn<StatusLogFields, string>(
+                'triggered_at',
+                'Triggered at',
+                (item) => item.triggeredAt,
+                { sortable: true },
+            ),
+            createDateTimeColumn<StatusLogFields, string>(
+                'completed_at',
+                'Completed at',
+                (item) => item.completedAt,
+            ),
+            createTextColumn<StatusLogFields, string>(
+                'duration',
+                'Duration',
+                (item) => (item.completedAt
+                    ? formatElapsedTime(diff(item.completedAt, item.triggeredAt))
+                    : undefined),
+                undefined,
+                'small',
+            ),
+        ]),
+        [],
+    );
+
+    return (
+        <Container
+            compactContent
+            className={_cs(className, styles.container)}
+            contentClassName={styles.content}
+            heading="Activity"
+            footerContent={(
+                <Pager
+                    activePage={rawPage}
+                    itemsCount={totalStatusLogsCount}
+                    maxItemsPerPage={rawPageSize}
+                    onActivePageChange={setPage}
+                    onItemsPerPageChange={setPageSize}
+                />
+            )}
+        >
+            {statusLogDataLoading && <Loading absolute />}
+            {totalStatusLogsCount > 0 && (
+                <SortContext.Provider value={sortState}>
+                    <Table
+                        className={styles.table}
+                        data={statusLogs}
+                        keySelector={keySelector}
+                        columns={columns}
+                        resizableColumn
+                        fixedColumnWidth
+                    />
+                </SortContext.Provider>
+            )}
+            {!statusLogDataLoading && (
+                <TableMessage
+                    errored={!!statusLogDataError}
+                    filtered={false}
+                    totalItems={totalStatusLogsCount}
+                    emptyMessage="No activity found"
+                    errorMessage="Could not fetch activity"
+                />
+            )}
+        </Container>
+    );
+}
+
+export default ActivityTable;
