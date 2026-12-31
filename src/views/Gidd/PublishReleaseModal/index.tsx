@@ -25,14 +25,6 @@ const UPDATE_DATA = gql`
             errors
             result {
                 id
-                status
-                completedAt
-                statusDisplay
-                triggeredAt
-                triggeredBy {
-                    id
-                    fullName
-                }
             }
         }
     }
@@ -98,23 +90,14 @@ function PublishReleaseModal(props: Props) {
         [updateData, release.id],
     );
 
-    const handleClose = useCallback(
-        () => {
-            if (!publishPending) {
-                onClose();
-            }
-        },
-        [publishPending, onClose],
-    );
-
     const otherLiveRelease = liveRelease && liveRelease.id !== release.id
         ? liveRelease
         : undefined;
 
     return (
         <Modal
-            heading="Publish release"
-            onClose={handleClose}
+            heading="Publish Release"
+            onClose={onClose}
             closeButtonHidden={publishPending}
             size="small"
             freeHeight
@@ -122,7 +105,7 @@ function PublishReleaseModal(props: Props) {
                 <FormActions>
                     <Button
                         name={undefined}
-                        onClick={handleClose}
+                        onClick={onClose}
                         disabled={publishPending}
                     >
                         Cancel
@@ -133,7 +116,7 @@ function PublishReleaseModal(props: Props) {
                         onClick={handlePublish}
                         disabled={publishPending || publishDisabled}
                     >
-                        Publish release
+                        Publish Release
                     </Button>
                 </FormActions>
             )}
@@ -153,14 +136,14 @@ function PublishReleaseModal(props: Props) {
                         value={release.version}
                     />
                     <TextBlock
-                        label="Release date"
+                        label="Release Date"
                         value={formatDate(release.releaseDate)}
                     />
                 </Row>
                 <div>
                     When the run succeeds, this data replaces the public GIDD data
-                    and this release becomes live. You can republish it for one week
-                    after its first successful run.
+                    and this release becomes live. You can republish it for a limited
+                    time after its first successful run.
                     {otherLiveRelease && ` Until then, ${otherLiveRelease.name} (${otherLiveRelease.version}) stays live.`}
                 </div>
             </div>

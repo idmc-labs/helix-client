@@ -1,5 +1,4 @@
 import React, { useContext, useCallback } from 'react';
-import { _cs } from '@togglecorp/fujs';
 import {
     NumberInput,
     Button,
@@ -8,6 +7,7 @@ import {
 import {
     useForm,
     removeNull,
+    createSubmitHandler,
     ObjectSchema,
     requiredCondition,
     PartialForm,
@@ -78,15 +78,7 @@ const schema: FormSchema = {
 
 const defaultFormValues: PartialForm<FormType> = {};
 
-interface GiddSettingsProps {
-    className?: string;
-}
-
-function GiddSettings(props: GiddSettingsProps) {
-    const {
-        className,
-    } = props;
-
+function GiddSettings() {
     const {
         pristine,
         value,
@@ -165,25 +157,20 @@ function GiddSettings(props: GiddSettingsProps) {
     );
 
     const handleSubmit = useCallback(
-        () => {
-            const result = validate();
-            onErrorSet(result.error);
-            if (result.errored) {
-                return;
-            }
+        (finalValues: FormType) => {
             updateReleaseMetaData({
                 variables: {
-                    data: result.value as ReleaseMetaDataFormFields,
+                    data: finalValues as ReleaseMetaDataFormFields,
                 },
             });
         },
-        [validate, onErrorSet, updateReleaseMetaData],
+        [updateReleaseMetaData],
     );
 
     const canUpdate = !!giddPermission?.update_release_meta_data;
 
     return (
-        <div className={_cs(className, styles.giddSettings)}>
+        <div className={styles.giddSettings}>
             <div className={styles.year}>
                 Release year
                 <strong>{releaseMetadata?.releaseYear ?? '-'}</strong>
@@ -198,37 +185,22 @@ function GiddSettings(props: GiddSettingsProps) {
                     onClick={handleModalOpen}
                     disabled={releaseMetadataLoading || !!releaseMetadataError}
                 >
-                    Update GIDD settings
+                    Update GIDD Settings
                 </Button>
             )}
             {modalShown && (
                 <Modal
-                    heading="Update GIDD settings"
+                    heading="Update GIDD Settings"
                     onClose={hideModal}
+                    closeButtonHidden={updateLoading}
                     size="small"
                     freeHeight
-                    footer={(
-                        <FormActions>
-                            <Button
-                                name={undefined}
-                                onClick={hideModal}
-                                disabled={updateLoading}
-                            >
-                                Cancel
-                            </Button>
-                            <Button
-                                name={undefined}
-                                variant="primary"
-                                onClick={handleSubmit}
-                                disabled={updateLoading || pristine}
-                            >
-                                Save
-                            </Button>
-                        </FormActions>
-                    )}
                 >
-                    {updateLoading && <Loading absolute />}
-                    <div className={styles.form}>
+                    <form
+                        className={styles.form}
+                        onSubmit={createSubmitHandler(validate, onErrorSet, handleSubmit)}
+                    >
+                        {updateLoading && <Loading absolute />}
                         <NonFieldError>
                             {error?.$internal}
                         </NonFieldError>
@@ -248,7 +220,24 @@ function GiddSettings(props: GiddSettingsProps) {
                             error={error?.fields?.preReleaseYear}
                             disabled={updateLoading}
                         />
-                    </div>
+                        <FormActions>
+                            <Button
+                                name={undefined}
+                                onClick={hideModal}
+                                disabled={updateLoading}
+                            >
+                                Cancel
+                            </Button>
+                            <Button
+                                type="submit"
+                                name={undefined}
+                                variant="primary"
+                                disabled={updateLoading || pristine}
+                            >
+                                Submit
+                            </Button>
+                        </FormActions>
+                    </form>
                 </Modal>
             )}
         </div>
