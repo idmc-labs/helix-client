@@ -138,15 +138,6 @@ jobs:
           REACT_APP_HCATPCHA_SITEKEY: ${{ secrets.REACT_APP_HCATPCHA_SITEKEY }}
           REACT_APP_GOOGLE_ANALYTICS_ID: "G-55D410EZNS"
 
-      # API host baked into the IDMC production bundle.
-      # Temporary: helix-api.prod.idmcdb.org, final: helix-tools-api.idmcdb.org
-      # The final host goes with GH_ENVIRONMENT_URL https://helix.tools.idmcdb.org
-      # in helix_idmc_production_deploy.
-      - name: Set API host (Helix-IDMC-PRODUCTION)
-        id: idmc_production
-        if: github.ref == 'refs/heads/deploy-idmc-production'
-        run: echo "api_host=helix-api.prod.idmcdb.org" >> "$GITHUB_OUTPUT"
-
       - name: 🤞 Run Build 🧪 (Helix-IDMC-PRODUCTION)
         uses: ./.github/actions/run_build
         if: github.ref == 'refs/heads/deploy-idmc-production'
@@ -161,9 +152,9 @@ jobs:
           REACT_APP_HCATPCHA_SITEKEY: "74ce21fc-9baa-4936-8c88-5976aba49ec6"
           REACT_APP_GOOGLE_ANALYTICS_ID: "G-55D410EZNS"
           # Overwrite
-          REACT_APP_GRAPHQL_ENDPOINT: "https://${{ steps.idmc_production.outputs.api_host }}/graphql"
-          REACT_APP_GRAPHIQL_ENDPOINT: "https://${{ steps.idmc_production.outputs.api_host }}/graphiql"
-          REACT_APP_SWAGGER_ENDPOINT: "https://${{ steps.idmc_production.outputs.api_host }}/external-api/"
+          REACT_APP_GRAPHQL_ENDPOINT: "https://helix-tools-api.idmcdb.org/graphql"
+          REACT_APP_GRAPHIQL_ENDPOINT: "https://helix-tools-api.idmcdb.org/graphiql"
+          REACT_APP_SWAGGER_ENDPOINT: "https://helix-tools-api.idmcdb.org/external-api/"
 
   helix_staging_deploy:
     name: HELIX-STAGING
@@ -206,5 +197,5 @@ jobs:
     secrets: inherit
     with:
       GH_ENVIRONMENT_NAME: idmc-production
-      GH_ENVIRONMENT_URL: https://helix.prod.idmcdb.org
+      GH_ENVIRONMENT_URL: https://helix.tools.idmcdb.org
       ARTIFACT_NAME: helix-idmc-production
